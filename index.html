@@ -1,0 +1,1107 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>TCS — Fusion réelle (actuelles / modifiées) — KM corrigé</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+  <style>
+
+:root{
+      /* Sterne Regular (base) */
+      --sr-black: #2C2A25;
+
+      /* Neutres sobres */
+      --bg: #F6F5F3;
+      --panel: rgba(255,255,255,0.92);
+      --border: rgba(44,42,37,0.12);
+      --muted: rgba(44,42,37,0.65);
+      --muted2: rgba(44,42,37,0.48);
+
+      /* UI */
+      --radius: 16px;
+      --shadow: 0 14px 35px rgba(0,0,0,0.12);
+      --shadow-soft: 0 10px 22px rgba(0,0,0,0.10);
+
+      /* Accents sobres (pas de rouge) */
+      --accent: rgba(44,42,37,0.85); /* thumb */
+      --accent-soft: rgba(44,42,37,0.18);/* focus ring */
+      --track1: rgba(44,42,37,0.18);
+      --track2: rgba(44,42,37,0.08);
+    }
+
+    html, body, #map { height: 100%; margin: 0; background: var(--bg); }
+    body{
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Arial, "Apple Color Emoji","Segoe UI Emoji";
+      color: var(--sr-black);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    /* ---------- Panneau gauche ---------- */
+    .panel{
+      position: absolute;
+      top: 14px;
+      left: 14px;
+      z-index: 1000;
+      width: 470px;
+      max-width: calc(100vw - 28px);
+      max-height: calc(100vh - 28px);
+      overflow: auto;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(6px);
+      padding: 12px;
+
+      /* animation masquage */
+      transition: transform .22s ease, opacity .22s ease;
+      transform: translateX(0);
+      opacity: 1;
+    }
+    .panel.hidden{
+      transform: translateX(calc(-100% - 18px));
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .panelHeader{
+      display:flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 8px;
+    }
+    .panelTitle{
+      font-size: 13px;
+      font-weight: 850;
+      letter-spacing: 0.2px;
+      margin: 0;
+      display:flex;
+      align-items:center;
+      gap: 10px;
+    }
+    .dot{
+      width: 10px; height: 10px;
+      border-radius: 999px;
+      background: rgba(44,42,37,0.85);
+      box-shadow: 0 0 0 4px rgba(44,42,37,0.10);
+      flex: 0 0 auto;
+    }
+    .panelHint{
+      font-size: 11px;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    /* Boutons UI (sobres) */
+    .uiBtn{
+      cursor: pointer;
+      user-select:none;
+      font-size: 11px;
+      font-weight: 800;
+      padding: 6px 10px;
+      border-radius: 12px;
+      border: 1px solid rgba(44,42,37,0.14);
+      background: rgba(255,255,255,0.92);
+      color: var(--sr-black);
+      transition: transform .06s ease, background .12s ease, border-color .12s ease;
+      white-space: nowrap;
+    }
+    .uiBtn:hover{ background: white; border-color: rgba(44,42,37,0.22); }
+    .uiBtn:active{ transform: translateY(1px); }
+
+    /* Boutons flottants de réaffichage */
+    .fab{
+      position: absolute;
+      z-index: 1200;
+      display: none;
+      gap: 8px;
+    }
+    .fab.show{ display: flex; }
+    .fab.left{ top: 14px; left: 14px; }
+    .fab.right{ top: 14px; right: 14px; }
+
+    /* ---------- Cartes par tournée ---------- */
+    .tourCtl{
+      margin-top: 10px;
+      border: 1px solid var(--border);
+      background: rgba(255,255,255,0.70);
+      border-radius: var(--radius);
+      padding: 10px;
+      box-shadow: var(--shadow-soft);
+    }
+    .hdr{
+      display:flex;
+      align-items:flex-start;
+      justify-content:space-between;
+      gap: 10px;
+    }
+    .ttl{
+      display:flex;
+      gap: 10px;
+      align-items:flex-start;
+    }
+    .sw{
+      width: 12px; height: 12px;
+      border-radius: 4px;
+      margin-top: 3px;
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,0.35);
+      flex: 0 0 auto;
+    }
+    .nm{
+      font-size: 12px;
+      font-weight: 850;
+      line-height: 1.15;
+    }
+    .subnm{
+      font-size: 11px;
+      color: var(--muted2);
+      margin-top: 2px;
+    }
+    .pill{
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--sr-black);
+      background: rgba(44,42,37,0.06);
+      border: 1px solid rgba(44,42,37,0.10);
+      padding: 3px 10px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .row{ display:flex; gap: 10px; align-items:center; margin-top: 10px; }
+    .row label{
+      width: 56px;
+      font-size: 11px;
+      color: var(--muted);
+      font-weight: 700;
+    }
+    .rangeVal{
+      min-width: 42px;
+      font-size: 11px;
+      font-weight: 800;
+      text-align: right;
+      color: var(--sr-black);
+    }
+
+    /* Range slider sobre */
+    input[type=range]{
+      width: 100%;
+      appearance: none;
+      height: 4px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--track1), var(--track2));
+      outline: none;
+    }
+    input[type=range]::-webkit-slider-thumb{
+      appearance:none;
+      width: 14px;
+      height: 14px;
+      border-radius: 999px;
+      background: var(--accent);
+      border: 2px solid white;
+      box-shadow: 0 10px 18px rgba(0,0,0,0.14);
+      cursor: pointer;
+    }
+    input[type=range]::-moz-range-thumb{
+      width: 14px;
+      height: 14px;
+      border-radius: 999px;
+      background: var(--accent);
+      border: 2px solid white;
+      box-shadow: 0 10px 18px rgba(0,0,0,0.14);
+      cursor: pointer;
+    }
+    input[type=range]:focus{
+      box-shadow: 0 0 0 3px var(--accent-soft);
+      border-radius: 999px;
+    }
+
+    .btnRow{
+      display:flex;
+      justify-content:flex-end;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .btn{
+      cursor:pointer;
+      user-select:none;
+      font-size: 11px;
+      font-weight: 800;
+      padding: 7px 10px;
+      border-radius: 12px;
+      border: 1px solid rgba(44,42,37,0.12);
+      background: rgba(255,255,255,0.9);
+      color: var(--sr-black);
+      transition: transform .06s ease, background .12s ease, border-color .12s ease;
+    }
+    .btn:hover{ background: white; border-color: rgba(44,42,37,0.18); }
+    .btn:active{ transform: translateY(1px); }
+
+    /* Liste des points */
+    details.ptDetails{ margin-top: 10px; }
+    details.ptDetails > summary{
+      cursor: pointer;
+      list-style: none;
+      display:flex;
+      align-items:center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 10px;
+      border: 1px solid rgba(44,42,37,0.12);
+      border-radius: 12px;
+      background: rgba(255,255,255,0.95);
+      font-size: 11px;
+      font-weight: 850;
+      color: var(--sr-black);
+    }
+    details.ptDetails > summary::-webkit-details-marker{ display:none; }
+    details.ptDetails[open] > summary{
+      border-bottom-left-radius: 0;
+      border-bottom-right-radius: 0;
+      border-bottom-color: rgba(44,42,37,0.08);
+    }
+    .badge{
+      font-size: 10px;
+      font-weight: 850;
+      color: var(--sr-black);
+      background: rgba(44,42,37,0.06);
+      border: 1px solid rgba(44,42,37,0.10);
+      padding: 3px 10px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .pointsList{
+      border: 1px solid rgba(44,42,37,0.12);
+      border-top: none;
+      border-bottom-left-radius: 12px;
+      border-bottom-right-radius: 12px;
+      background: rgba(255,255,255,0.95);
+      max-height: 280px;
+      overflow: auto;
+    }
+    .ptItem{
+      width: 100%;
+      display:flex;
+      gap: 10px;
+      align-items:flex-start;
+      text-align: left;
+      padding: 8px 10px;
+      border: none;
+      border-top: 1px solid rgba(44,42,37,0.06);
+      background: transparent;
+      cursor: pointer;
+      transition: background .12s ease, opacity .12s ease;
+    }
+    .ptItem:first-child{ border-top: none; }
+    .ptItem:hover{ background: rgba(44,42,37,0.04); }
+    .ptItem.inRange{ background: rgba(44,42,37,0.06); }
+    .ptItem.outRange{ opacity: 0.70; }
+    .ptOrd{
+      min-width: 40px;
+      font-size: 11px;
+      font-weight: 950;
+      color: var(--sr-black);
+    }
+    .ptNameWrap{ display:flex; flex-direction: column; gap: 2px; }
+    .ptName{ font-size: 11px; font-weight: 850; color: var(--sr-black); }
+    .ptCoords{ font-size: 10px; color: var(--muted2); }
+
+    /* Scrollbar (Webkit) */
+    .panel::-webkit-scrollbar, .pointsList::-webkit-scrollbar{ width: 10px; }
+    .panel::-webkit-scrollbar-thumb, .pointsList::-webkit-scrollbar-thumb{
+      background: rgba(44,42,37,0.12);
+      border-radius: 999px;
+      border: 2px solid rgba(255,255,255,0.6);
+    }
+
+    /* ---------- Leaflet : icônes numérotées ---------- */
+    .num-icon div{
+      width: 26px; height: 26px;
+      border-radius: 999px;
+      color: white;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      font-weight: 900;
+      font-size: 12px;
+      border: 2px solid white;
+      box-shadow: 0 10px 22px rgba(0,0,0,0.22);
+    }
+
+    /* ---------- Leaflet : contrôle layers moderne + légende sous chaque tournée ---------- */
+    .leaflet-control-layers{
+      border-radius: 14px !important;
+      border: 1px solid rgba(44,42,37,0.14) !important;
+      box-shadow: var(--shadow) !important;
+      background: rgba(255,255,255,0.92) !important;
+      backdrop-filter: blur(6px);
+      overflow: hidden;
+    }
+    .leaflet-control-layers-expanded{ padding: 10px 10px 8px 10px !important; }
+    .leaflet-control-layers-overlays label{
+      margin: 0 0 8px 0 !important;
+      padding-bottom: 8px;
+      border-bottom: 1px solid rgba(44,42,37,0.08);
+    }
+    .leaflet-control-layers-overlays label:last-child{
+      border-bottom: none;
+      padding-bottom: 0;
+      margin-bottom: 0 !important;
+    }
+    .lyWrap{
+      display:flex;
+      gap: 10px;
+      align-items:flex-start;
+      margin-left: 4px;
+      margin-top: 2px;
+    }
+    .lySw{
+      width: 12px;
+      height: 12px;
+      border-radius: 4px;
+      margin-top: 3px;
+      flex: 0 0 auto;
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,0.35);
+    }
+    .lyTxt{ display:flex; flex-direction: column; }
+    .lyNm{
+      font-size: 12px;
+      font-weight: 900;
+      color: var(--sr-black);
+      line-height: 1.15;
+    }
+    .lySm{
+      font-size: 11px;
+      color: var(--muted);
+      line-height: 1.2;
+      margin-top: 2px;
+    }
+
+    /* Masquage du contrôle layers (droite) */
+    body.layersHidden .leaflet-control-layers{
+      display: none !important;
+    }
+  .flag-icon { width:38px; height:38px; display:flex; align-items:center; justify-content:center; }
+  .flag-icon svg { width:38px; height:38px; filter: drop-shadow(0 10px 22px rgba(0,0,0,0.22)); }
+  /* Icône drapeau (noir et blanc) */
+  .flag-icon { width:38px; height:38px; display:flex; align-items:center; justify-content:center; }
+  .flag-icon svg { width:38px; height:38px; filter: drop-shadow(0 10px 22px rgba(0,0,0,0.22)); }
+
+/* ---------- Menu tournées (liste à puces cliquable) ---------- */
+.menuBlock{ margin-top: 10px; border: 1px solid var(--border); background: rgba(255,255,255,0.85); border-radius: var(--radius); padding: 10px; box-shadow: var(--shadow-soft); }
+.menuTitle{ font-size: 11px; font-weight: 900; letter-spacing: .2px; color: var(--sr-black); margin: 0 0 8px 0; display:flex; align-items:center; justify-content:space-between; }
+.tourList{ margin:0; padding-left:18px; display:grid; gap:6px; }
+.tourList li{ margin:0; }
+.tourPick{ cursor: pointer; user-select: none; width: 100%; text-align: left; border: 1px solid rgba(44,42,37,0.10); background: rgba(255,255,255,0.92); border-radius: 12px; padding: 7px 10px; font-size: 11px; font-weight: 850; color: var(--sr-black); display:flex; gap: 8px; align-items:center; transition: background .12s ease, border-color .12s ease, transform .06s ease; }
+.tourPick:hover{ background:#fff; border-color: rgba(44,42,37,0.20); }
+.tourPick:active{ transform: translateY(1px); }
+.tourPick .swMini{ width:10px; height:10px; border-radius:4px; flex:0 0 auto; box-shadow: inset 0 0 0 1px rgba(255,255,255,0.35); }
+.tourPick.active{ background: rgba(44,42,37,0.06); border-color: rgba(44,42,37,0.20); }
+.tourPick small{ font-size:10px; font-weight:800; color: var(--muted); }
+#tourControls .tourCtl{ display:none; }
+#tourControls .tourCtl.active{ display:block; }
+.pickHint{ margin-top:10px; font-size:11px; color: var(--muted); line-height:1.25; }
+
+  
+
+/* ---------- Toggle jeux de tournées (haut-centre) ---------- */
+.toggleBar{
+  position:absolute;
+  top:14px;
+  left:50%;
+  transform:translateX(-50%);
+  z-index: 1400;
+  display:flex;
+  gap:6px;
+  align-items:center;
+  padding:6px 8px;
+  background: rgba(255,255,255,0.92);
+  border: 1px solid rgba(44,42,37,0.12);
+  border-radius: 14px;
+  box-shadow: 0 10px 22px rgba(0,0,0,0.12);
+  backdrop-filter: blur(6px);
+  max-width: calc(100vw - 28px);
+  overflow:auto;
+}
+.toggleBtn{
+  cursor:pointer;
+  user-select:none;
+  font-size: 11px;
+  font-weight: 900;
+  padding: 6px 9px;
+  border-radius: 11px;
+  border: 1px solid rgba(44,42,37,0.18);
+  background: rgba(255,255,255,0.90);
+  color: #2C2A25;
+  transition: background .12s ease, border-color .12s ease, transform .06s ease;
+  white-space: nowrap;
+}
+.toggleBtn:hover{ background:#fff; border-color: rgba(44,42,37,0.26); }
+.toggleBtn:active{ transform: translateY(1px); }
+.toggleBtn.active{ background: #2C2A25; color:#fff; border-color:#2C2A25; }
+
+.toggleHint{ font-size: 10px; font-weight: 800; color: rgba(44,42,37,0.65); margin-left: 4px; }
+@media (max-width: 520px){
+  .toggleHint{ display:none; }
+}
+
+
+
+@media (max-width: 520px){
+  }
+
+
+.searchResults div{padding:6px;border-top:1px solid #ddd;cursor:pointer}
+</style>
+</head>
+<body>
+  <div id="map"></div>
+
+  <div class="toggleBar">
+    <div class="toggleBtn" id="btnDS_current">Actuelles</div>
+    <div class="toggleBtn" id="btnDS_modified">Modifiées</div>
+    <div class="toggleHint"><span class="badge" id="datasetBadge"></span></div>
+  </div>
+
+  <div class="fab left" id="fabLeft"><div class="uiBtn" id="btnShowLeft">Afficher panneau</div></div>
+  <div class="fab right" id="fabRight"><div class="uiBtn" id="btnShowLayers">Afficher layers</div></div>
+
+  <div class="panel" id="leftPanel">
+    <div class="panelHeader">
+      <h1 class="panelTitle"><span class="dot"></span> Curseurs + points</h1>
+      <div style="display:flex; gap:8px; align-items:center;">
+        <div class="panelHint">L: gauche • R: droite • M: carte • ESC: reset</div>
+        <div class="uiBtn" id="btnHideLeft">Masquer</div>
+      </div>
+    </div>
+
+    <div class="menuBlock">
+      <div class="menuTitle">
+        <span>Choisir une tournée</span>
+        <span class="badge" id="activeTourBadge">Aucune</span>
+      </div>
+      <ul class="tourList" id="tourList"></ul>
+      <div class="pickHint">Clique sur une tournée pour afficher ses curseurs et sa liste de points. La légende à droite permet d'afficher/masquer plusieurs tournées sur la carte.</div>
+    </div>
+
+    <div class="menuBlock"><input id="pointSearchInput" placeholder="Recherche" style="width:100%;padding:6px"/><div id="searchResults"></div></div><div id="tourControls"></div>
+  </div>
+
+  
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script>
+  // --- Datasets ---
+  const DATASETS = {
+    current: { name: 'Tournées actuelles', tours: [{"id": "t1902", "name": "Tournée N°1902", "color": "#2563eb", "points": [{"order": 1, "name": "DEPOT TCS QUIMPER", "lat": 48.00223, "lon": -4.04949, "heureArr": "17:00", "tempsPoint": "00:02", "heureDep": "17:02", "distNextKm": "5.5", "tempsNext": "00:07", "kmTotal": "5.5", "movedFrom1904": false, "displayName": "DEPOT TCS QUIMPER — Départ/Arrivée"}, {"order": 2, "name": "UDAF QUIMPER", "lat": 48.01772, "lon": -4.09719, "heureArr": "17:09", "tempsPoint": "00:01", "heureDep": "17:10", "distNextKm": "1.3", "tempsNext": "00:04", "kmTotal": "6.8", "movedFrom1904": false}, {"order": 3, "name": "CA29 QUIMPER SIEGE", "lat": 48.011712, "lon": -4.094581, "heureArr": "17:14", "tempsPoint": "00:01", "heureDep": "17:15", "distNextKm": "7.2", "tempsNext": "00:09", "kmTotal": "14", "movedFrom1904": false}, {"order": 4, "name": "LOCARMOR QUIMPER", "lat": 48.00327274076337, "lon": -4.1505550183053534, "heureArr": "17:24", "tempsPoint": "00:01", "heureDep": "17:25", "distNextKm": "15.2", "tempsNext": "00:16", "kmTotal": "29.2", "movedFrom1904": false}, {"order": 5, "name": "SUPER U LANDUDEC", "lat": 48.00172, "lon": -4.33709, "heureArr": "17:41", "tempsPoint": "00:01", "heureDep": "17:42", "distNextKm": "7.4", "tempsNext": "00:09", "kmTotal": "36.6", "movedFrom1904": false}, {"order": 6, "name": "CMB PLOZEVET", "lat": 47.98553, "lon": -4.42658, "heureArr": "17:51", "tempsPoint": "00:01", "heureDep": "17:52", "distNextKm": "0.041", "tempsNext": "00:01", "kmTotal": "36.641", "movedFrom1904": false}, {"order": 7, "name": "CA PLOZEVET", "lat": 47.98552, "lon": -4.42604, "heureArr": "17:53", "tempsPoint": "00:01", "heureDep": "17:54", "distNextKm": "6.6", "tempsNext": "00:08", "kmTotal": "43.241", "movedFrom1904": false}, {"order": 8, "name": "IDX DR RABRE PLOUHINEC", "lat": 48.01569, "lon": -4.49607, "heureArr": "18:02", "tempsPoint": "00:01", "heureDep": "18:03", "distNextKm": "4", "tempsNext": "00:08", "kmTotal": "47.241", "movedFrom1904": false}, {"order": 9, "name": "CA AUDIERNE", "lat": 48.02368, "lon": -4.53863, "heureArr": "18:11", "tempsPoint": "00:01", "heureDep": "18:12", "distNextKm": "0.11", "tempsNext": "00:02", "kmTotal": "47.351", "movedFrom1904": false}, {"order": 10, "name": "CIC AUDIERNE", "lat": 48.02385, "lon": -4.54015, "heureArr": "18:14", "tempsPoint": "00:01", "heureDep": "18:15", "distNextKm": "1.3", "tempsNext": "00:02", "kmTotal": "48.651", "movedFrom1904": false}, {"order": 11, "name": "CMB CAP SIZUN", "lat": 48.02749, "lon": -4.55523, "heureArr": "18:17", "tempsPoint": "00:01", "heureDep": "18:18", "distNextKm": "0.21", "tempsNext": "00:03", "kmTotal": "48.861", "movedFrom1904": false}, {"order": 12, "name": "LECLERC AUDIERNE", "lat": 48.02886, "lon": -4.55665, "heureArr": "18:21", "tempsPoint": "00:01", "heureDep": "18:22", "distNextKm": "8.3", "tempsNext": "00:10", "kmTotal": "57.161", "movedFrom1904": false}, {"order": 13, "name": "CA PONT CROIX", "lat": 48.04347, "lon": -4.48925, "heureArr": "18:32", "tempsPoint": "00:01", "heureDep": "18:33", "distNextKm": "0.85", "tempsNext": "00:02", "kmTotal": "58.011", "movedFrom1904": false}, {"order": 14, "name": "POINT VERT PONT CROIX", "lat": 48.04196, "lon": -4.49954, "heureArr": "18:35", "tempsPoint": "00:01", "heureDep": "18:36", "distNextKm": "14.9", "tempsNext": "00:18", "kmTotal": "72.911", "movedFrom1904": false}, {"order": 15, "name": "IDX SELARL VET DE TREBOUL", "lat": 48.08576, "lon": -4.34535, "heureArr": "18:54", "tempsPoint": "00:01", "heureDep": "18:55", "distNextKm": "1.3", "tempsNext": "00:03", "kmTotal": "74.211", "movedFrom1904": false}, {"order": 16, "name": "LECLERC DOUARNENEZ TREBOUL", "lat": 48.09159, "lon": -4.34561, "heureArr": "18:58", "tempsPoint": "00:01", "heureDep": "18:59", "distNextKm": "1.3", "tempsNext": "00:04", "kmTotal": "75.511", "movedFrom1904": false}, {"order": 17, "name": "CA TREBOUL", "lat": 48.09647, "lon": -4.34372, "heureArr": "19:03", "tempsPoint": "00:01", "heureDep": "19:04", "distNextKm": "0.007", "tempsNext": "00:01", "kmTotal": "75.518", "movedFrom1904": false}, {"order": 18, "name": "CMB TREBOUL", "lat": 48.09644, "lon": -4.34381, "heureArr": "19:05", "tempsPoint": "00:01", "heureDep": "19:06", "distNextKm": "1.6", "tempsNext": "00:04", "kmTotal": "77.118", "movedFrom1904": false}, {"order": 19, "name": "DR SPATARIU DOUARNENEZ", "lat": 48.09197, "lon": -4.33148, "heureArr": "19:10", "tempsPoint": "00:01", "heureDep": "19:11", "distNextKm": "0.032", "tempsNext": "00:01", "kmTotal": "77.15", "movedFrom1904": false}, {"order": 20, "name": "CER29 DOUARNENEZ LA BAIE", "lat": 48.09221, "lon": -4.33116, "heureArr": "19:12", "tempsPoint": "00:01", "heureDep": "19:13", "distNextKm": "0.18", "tempsNext": "00:01", "kmTotal": "77.33", "movedFrom1904": false}, {"order": 21, "name": "CA DOUARNENEZ", "lat": 48.09299, "lon": -4.32953, "heureArr": "19:14", "tempsPoint": "00:01", "heureDep": "19:15", "distNextKm": "0.092", "tempsNext": "00:01", "kmTotal": "77.422", "movedFrom1904": false}, {"order": 22, "name": "CMB DOUARNENEZ CENTRE", "lat": 48.0934, "lon": -4.32919, "heureArr": "19:16", "tempsPoint": "00:01", "heureDep": "19:17", "distNextKm": "0.052", "tempsNext": "00:01", "kmTotal": "77.474", "movedFrom1904": false}, {"order": 23, "name": "BNPP DOUARNENEZ", "lat": 48.09379, "lon": -4.32951, "heureArr": "19:18", "tempsPoint": "00:01", "heureDep": "19:19", "distNextKm": "0.35", "tempsNext": "00:01", "kmTotal": "77.824", "movedFrom1904": false}, {"order": 24, "name": "CIC DOUARNENEZ", "lat": 48.09455, "lon": -4.32693, "heureArr": "19:20", "tempsPoint": "00:01", "heureDep": "19:21", "distNextKm": "2.8", "tempsNext": "00:07", "kmTotal": "80.624", "movedFrom1904": false}, {"order": 25, "name": "CER 29 DOUARNENEZ", "lat": 48.07966, "lon": -4.32036, "heureArr": "19:28", "tempsPoint": "00:01", "heureDep": "19:29", "distNextKm": "1.2", "tempsNext": "00:03", "kmTotal": "81.824", "movedFrom1904": false}, {"order": 26, "name": "MAGASIN VERT DOUARNENEZ", "lat": 48.08485, "lon": -4.31175, "heureArr": "19:32", "tempsPoint": "00:01", "heureDep": "19:33", "distNextKm": "0.3", "tempsNext": "00:01", "kmTotal": "82.124", "movedFrom1904": false}, {"order": 27, "name": "DR BLANC RYAN DOUARNENEZ", "lat": 48.08527, "lon": -4.31239, "heureArr": "19:34", "tempsPoint": "00:01", "heureDep": "19:35", "distNextKm": "28.7", "tempsNext": "00:25", "kmTotal": "110.824", "movedFrom1904": false}, {"order": 28, "name": "DEPOT TCS QUIMPER", "lat": 48.00223, "lon": -4.04949, "heureArr": "20:00", "tempsPoint": "00:02", "heureDep": "20:02", "distNextKm": "", "tempsNext": "", "kmTotal": "", "movedFrom1904": false, "displayName": "DEPOT TCS QUIMPER — Départ/Arrivée"}], "maxOrder": 28, "kmTotal": "110.824", "depotOrders": [1, 28], "depotLat": 48.002229060510025, "depotLon": -4.0496543853909355, "flagSize": 38}, {"id": "t1903", "name": "Tournée N°1903", "color": "#dc2626", "points": [{"order": 1, "name": "DEPOT TCS QUIMPER", "lat": 48.00223, "lon": -4.04949, "heureArr": "17:00", "tempsPoint": "00:02", "heureDep": "17:02", "distNextKm": "5.5", "tempsNext": "00:08", "kmTotal": "5.5", "movedFrom1904": false, "displayName": "DEPOT TCS QUIMPER — Départ/Arrivée"}, {"order": 2, "name": "CA29 QUIMPER SIEGE", "lat": 48.011712, "lon": -4.094581, "heureArr": "17:10", "tempsPoint": "00:01", "heureDep": "17:11", "distNextKm": "5.5", "tempsNext": "00:08", "kmTotal": "11", "movedFrom1904": false}, {"order": 3, "name": "DEPOT TCS QUIMPER", "lat": 48.00223, "lon": -4.04949, "heureArr": "17:19", "tempsPoint": "00:01", "heureDep": "17:20", "distNextKm": "17.2", "tempsNext": "00:16", "kmTotal": "28.2", "movedFrom1904": false, "displayName": "DEPOT TCS QUIMPER — Passage"}, {"order": 4, "name": "EUREDEN CORAY", "lat": 48.05621, "lon": -3.84665, "heureArr": "17:36", "tempsPoint": "00:01", "heureDep": "17:37", "distNextKm": "1.6", "tempsNext": "00:03", "kmTotal": "29.8", "movedFrom1904": false}, {"order": 5, "name": "CA CORAY", "lat": 48.06063, "lon": -3.82963, "heureArr": "17:40", "tempsPoint": "00:01", "heureDep": "17:41", "distNextKm": "0.079", "tempsNext": "00:01", "kmTotal": "29.879", "movedFrom1904": false}, {"order": 6, "name": "CMB CORAY", "lat": 48.06088, "lon": -3.83025, "heureArr": "17:42", "tempsPoint": "00:01", "heureDep": "17:43", "distNextKm": "3.7", "tempsNext": "00:04", "kmTotal": "33.579", "movedFrom1904": false}, {"order": 7, "name": "CREPERIE BOSSER TOURCH", "lat": 48.02892, "lon": -3.82528, "heureArr": "17:47", "tempsPoint": "00:01", "heureDep": "17:48", "distNextKm": "11.3", "tempsNext": "00:13", "kmTotal": "44.879", "movedFrom1904": false}, {"order": 8, "name": "DR ZERBATO SCAER", "lat": 48.02824, "lon": -3.70051, "heureArr": "18:01", "tempsPoint": "00:01", "heureDep": "18:02", "distNextKm": "0.35", "tempsNext": "00:01", "kmTotal": "45.229", "movedFrom1904": false}, {"order": 9, "name": "CMB SCAER", "lat": 48.02683, "lon": -3.70134, "heureArr": "18:03", "tempsPoint": "00:01", "heureDep": "18:04", "distNextKm": "0.28", "tempsNext": "00:01", "kmTotal": "45.509", "movedFrom1904": false}, {"order": 10, "name": "CA SCAER", "lat": 48.02577, "lon": -3.70253, "heureArr": "18:05", "tempsPoint": "00:01", "heureDep": "18:06", "distNextKm": "1.4", "tempsNext": "00:03", "kmTotal": "46.909", "movedFrom1904": false}, {"order": 11, "name": "POINT VERT SCAER", "lat": 48.0212, "lon": -3.71404, "heureArr": "18:09", "tempsPoint": "00:01", "heureDep": "18:10", "distNextKm": "10.9", "tempsNext": "00:12", "kmTotal": "57.809", "movedFrom1904": false}, {"order": 12, "name": "POINT VERT BANNALEC", "lat": 47.93381, "lon": -3.70799, "heureArr": "18:22", "tempsPoint": "00:01", "heureDep": "18:23", "distNextKm": "1.1", "tempsNext": "00:02", "kmTotal": "58.909", "movedFrom1904": false}, {"order": 13, "name": "CMB BANNALEC", "lat": 47.93225, "lon": -3.69823, "heureArr": "18:25", "tempsPoint": "00:01", "heureDep": "18:26", "distNextKm": "0.047", "tempsNext": "00:01", "kmTotal": "58.956", "movedFrom1904": false}, {"order": 14, "name": "CA BANNALEC", "lat": 47.93237, "lon": -3.69779, "heureArr": "18:27", "tempsPoint": "00:01", "heureDep": "18:28", "distNextKm": "11.8", "tempsNext": "00:11", "kmTotal": "70.756", "movedFrom1904": false}, {"order": 15, "name": "DR IBRAHIM ROSPORDEN", "lat": 47.95827, "lon": -3.82672, "heureArr": "18:39", "tempsPoint": "00:01", "heureDep": "18:40", "distNextKm": "0.3", "tempsNext": "00:01", "kmTotal": "71.056", "movedFrom1904": false}, {"order": 16, "name": "CMB ROSPORDEN", "lat": 47.95896, "lon": -3.82937, "heureArr": "18:41", "tempsPoint": "00:01", "heureDep": "18:42", "distNextKm": "0.55", "tempsNext": "00:02", "kmTotal": "71.606", "movedFrom1904": false}, {"order": 17, "name": "CA ROSPORDEN", "lat": 47.95849, "lon": -3.82835, "heureArr": "18:44", "tempsPoint": "00:01", "heureDep": "18:45", "distNextKm": "0.85", "tempsNext": "00:05", "kmTotal": "72.456", "movedFrom1904": false}, {"order": 18, "name": "CER 29 ROSPORDEN", "lat": 47.95883, "lon": -3.83233, "heureArr": "18:50", "tempsPoint": "00:01", "heureDep": "18:51", "distNextKm": "1.6", "tempsNext": "00:03", "kmTotal": "74.056", "movedFrom1904": false}, {"order": 19, "name": "POINT VERT ROSPORDEN", "lat": 47.96082, "lon": -3.83034, "heureArr": "18:54", "tempsPoint": "00:01", "heureDep": "18:55", "distNextKm": "0.14", "tempsNext": "00:01", "kmTotal": "74.196", "movedFrom1904": false}, {"order": 20, "name": "DR BEKARI ROSPORDEN", "lat": 47.96093, "lon": -3.83213, "heureArr": "18:56", "tempsPoint": "00:01", "heureDep": "18:57", "distNextKm": "19.6", "tempsNext": "00:19", "kmTotal": "93.796", "movedFrom1904": false}, {"order": 21, "name": "DEPOT TCS QUIMPER", "lat": 48.00223, "lon": -4.04949, "heureArr": "19:16", "tempsPoint": "00:02", "heureDep": "19:18", "distNextKm": "", "tempsNext": "", "kmTotal": "", "movedFrom1904": false, "displayName": "DEPOT TCS QUIMPER — Départ/Arrivée"}], "maxOrder": 21, "kmTotal": "93.796", "depotOrders": [1, 21], "depotLat": 48.002229060510025, "depotLon": -4.0496543853909355, "flagSize": 38}, {"id": "t1904", "name": "Tournée N°1904", "color": "#16a34a", "points": [{"order": 1, "name": "DEPOT TCS QUIMPER", "heureArr": "17:35", "tempsPoint": "00:02", "heureDep": "17:37", "distNextKm": "32", "tempsNext": "00:29", "kmTotal": "32", "lat": 48.002229060510025, "lon": -4.0496543853909355, "movedFrom1904": false, "displayName": "DEPOT TCS QUIMPER — Départ/Arrivée"}, {"order": 2, "name": "POINT VERT PLOVAN", "heureArr": "18:06", "tempsPoint": "00:01", "heureDep": "18:07", "distNextKm": "8.4", "tempsNext": "00:10", "kmTotal": "40.4", "lat": 47.95123, "lon": -4.35656, "movedFrom1904": false}, {"order": 3, "name": "CMB PLONEOUR LANVERN", "heureArr": "18:17", "tempsPoint": "00:01", "heureDep": "18:18", "distNextKm": "0.034", "tempsNext": "00:01", "kmTotal": "40.434", "lat": 47.9033, "lon": -4.28273, "movedFrom1904": false}, {"order": 4, "name": "CA PLONEOUR LANVERN", "heureArr": "18:19", "tempsPoint": "00:01", "heureDep": "18:20", "distNextKm": "2.2", "tempsNext": "00:05", "kmTotal": "42.634", "lat": 47.90329, "lon": -4.28225, "movedFrom1904": false}, {"order": 5, "name": "EUREDEN PLONEOUR", "heureArr": "18:25", "tempsPoint": "00:01", "heureDep": "18:26", "distNextKm": "1.3", "tempsNext": "00:03", "kmTotal": "43.934", "lat": 47.89848, "lon": -4.26363, "movedFrom1904": false}, {"order": 6, "name": "IDX VET SALVATORE LANVERN", "heureArr": "18:29", "tempsPoint": "00:01", "heureDep": "18:30", "distNextKm": "0.006", "tempsNext": "00:01", "kmTotal": "43.94", "lat": 47.90076, "lon": -4.27284, "movedFrom1904": false}, {"order": 7, "name": "DR LE BAUT PLONEOUR LANVERN", "heureArr": "18:31", "tempsPoint": "00:01", "heureDep": "18:32", "distNextKm": "13.3", "tempsNext": "00:14", "kmTotal": "57.24", "lat": 47.9009, "lon": -4.27286, "movedFrom1904": false}, {"order": 8, "name": "EUREDEN PLUGUFFAN", "heureArr": "18:46", "tempsPoint": "00:01", "heureDep": "18:47", "distNextKm": "0.7", "tempsNext": "00:03", "kmTotal": "57.94", "lat": 47.97935, "lon": -4.18971, "movedFrom1904": false}, {"order": 9, "name": "IDX DR GOUSSOT PLUGUFFAN", "heureArr": "18:50", "tempsPoint": "00:01", "heureDep": "18:51", "distNextKm": "0.098", "tempsNext": "00:01", "kmTotal": "58.038", "lat": 47.97951, "lon": -4.18195, "movedFrom1904": false}, {"order": 10, "name": "CA PLUGUFFAN", "heureArr": "18:52", "tempsPoint": "00:01", "heureDep": "18:53", "distNextKm": "0.013", "tempsNext": "00:01", "kmTotal": "58.051", "lat": 47.98, "lon": -4.18098, "movedFrom1904": false}, {"order": 11, "name": "DR HUON PLUGUFFAN", "heureArr": "18:54", "tempsPoint": "00:01", "heureDep": "18:55", "distNextKm": "0.003", "tempsNext": "00:01", "kmTotal": "58.054", "lat": 47.98005, "lon": -4.18082, "movedFrom1904": false}, {"order": 12, "name": "CMB PLUGUFFAN", "heureArr": "18:56", "tempsPoint": "00:01", "heureDep": "18:57", "distNextKm": "5.1", "tempsNext": "00:06", "kmTotal": "63.154", "lat": 47.98018, "lon": -4.1809, "movedFrom1904": false}, {"order": 13, "name": "DR NICOLAS CECILE QUIMPER", "heureArr": "19:03", "tempsPoint": "00:01", "heureDep": "19:04", "distNextKm": "0.65", "tempsNext": "00:01", "kmTotal": "63.804", "lat": 47.97571, "lon": -4.12081, "movedFrom1904": false}, {"order": 14, "name": "CMB QUIMPER PENHARS", "heureArr": "19:05", "tempsPoint": "00:01", "heureDep": "19:06", "distNextKm": "1.5", "tempsNext": "00:03", "kmTotal": "65.304", "lat": 47.98103, "lon": -4.121, "movedFrom1904": false}, {"order": 15, "name": "CA QUIMPER KERMOYSAN", "heureArr": "19:09", "tempsPoint": "00:01", "heureDep": "19:10", "distNextKm": "4.3", "tempsNext": "00:07", "kmTotal": "69.604", "lat": 47.98763, "lon": -4.12606, "movedFrom1904": false}, {"order": 16, "name": "DR CHOUPAULT QUIMPER", "heureArr": "19:17", "tempsPoint": "00:01", "heureDep": "19:18", "distNextKm": "0.9", "tempsNext": "00:02", "kmTotal": "70.504", "lat": 47.98791, "lon": -4.09201, "movedFrom1904": false}, {"order": 17, "name": "CA QUIMPER ERGUE ARMEL", "heureArr": "19:20", "tempsPoint": "00:01", "heureDep": "19:21", "distNextKm": "0.13", "tempsNext": "00:01", "kmTotal": "70.634", "lat": 47.98686, "lon": -4.08189, "movedFrom1904": false}, {"order": 18, "name": "CMB QUIMPER ERGUE ARMEL", "heureArr": "19:22", "tempsPoint": "00:01", "heureDep": "19:23", "distNextKm": "1.1", "tempsNext": "00:03", "kmTotal": "71.734", "lat": 47.9863, "lon": -4.08027, "movedFrom1904": false}, {"order": 19, "name": "CAF QUIMPER", "heureArr": "19:26", "tempsPoint": "00:01", "heureDep": "19:27", "distNextKm": "3.1", "tempsNext": "00:06", "kmTotal": "74.834", "lat": 47.98199, "lon": -4.07214, "movedFrom1904": false}, {"order": 20, "name": "SPORT AUTO HONDA QUIMPER", "heureArr": "19:27", "tempsPoint": "00:01", "heureDep": "19:28", "distNextKm": "4.8", "tempsNext": "00:08", "kmTotal": "79.634", "lat": 47.98335, "lon": -4.04062, "movedFrom1904": false}, {"order": 21, "name": "AD LAB PROTHESES DENTAIRES ST", "heureArr": "19:36", "tempsPoint": "00:01", "heureDep": "19:37", "distNextKm": "1.3", "tempsNext": "00:03", "kmTotal": "80.934", "lat": 47.96985, "lon": -4.0091, "movedFrom1904": false}, {"order": 22, "name": "LABORATOIRE DENTARC", "heureArr": "19:40", "tempsPoint": "00:01", "heureDep": "19:41", "distNextKm": "6.4", "tempsNext": "00:07", "kmTotal": "87.334", "lat": 47.97346, "lon": -3.99544, "movedFrom1904": false}, {"order": 23, "name": "DEPOT TCS QUIMPER", "heureArr": "19:48", "tempsPoint": "00:02", "heureDep": "19:50", "distNextKm": "", "tempsNext": "", "kmTotal": "", "lat": 48.002229060510025, "lon": -4.0496543853909355, "movedFrom1904": false, "displayName": "DEPOT TCS QUIMPER — Départ/Arrivée"}], "maxOrder": 23, "kmTotal": "87.334", "depotOrders": [1, 23], "depotLat": 48.002229060510025, "depotLon": -4.0496543853909355, "flagSize": 38}, {"id": "t1944", "name": "Tournée N°1944", "color": "#0ea5e9", "points": [{"order": 1, "name": "DEPOT TCS QUIMPER", "lat": 48.00223, "lon": -4.04949, "heureArr": "14:00", "tempsPoint": "00:02", "heureDep": "14:02", "distNextKm": "6.9", "tempsNext": "00:10", "kmTotal": "6.9", "movedFrom1904": false, "displayName": "DEPOT TCS QUIMPER — Départ/Arrivée"}, {"order": 2, "name": "SG GR LE FINISTERE ASSURANCE Q", "lat": 47.97372, "lon": -4.0964, "heureArr": "14:12", "tempsPoint": "00:01", "heureDep": "14:13", "distNextKm": "1.3", "tempsNext": "00:03", "kmTotal": "8.2", "movedFrom1904": false}, {"order": 3, "name": "IDX DR GUYADER QUIMPER", "lat": 47.98108, "lon": -4.1039, "heureArr": "14:16", "tempsPoint": "00:01", "heureDep": "14:17", "distNextKm": "3.1", "tempsNext": "00:06", "kmTotal": "11.3", "movedFrom1904": false}, {"order": 4, "name": "SOGI PHIE D ERGUE QUIMPER", "lat": 47.98476, "lon": -4.06919, "heureArr": "14:23", "tempsPoint": "00:01", "heureDep": "14:24", "distNextKm": "3.6", "tempsNext": "00:07", "kmTotal": "14.9", "movedFrom1904": false}, {"order": 5, "name": "PELLICULE PHOTO QUIMPER", "lat": 47.9831, "lon": -4.10862, "heureArr": "14:31", "tempsPoint": "00:01", "heureDep": "14:32", "distNextKm": "3", "tempsNext": "00:08", "kmTotal": "17.9", "movedFrom1904": false}, {"order": 6, "name": "LA POSTE QUIMPER", "lat": 47.99536, "lon": -4.09977, "heureArr": "14:40", "tempsPoint": "00:01", "heureDep": "14:41", "distNextKm": "0.45", "tempsNext": "00:02", "kmTotal": "18.35", "movedFrom1904": false}, {"order": 7, "name": "BNPP QUIMPER", "lat": 47.99448, "lon": -4.1055, "heureArr": "14:43", "tempsPoint": "00:01", "heureDep": "14:44", "distNextKm": "3.3", "tempsNext": "00:06", "kmTotal": "21.65", "movedFrom1904": false}, {"order": 8, "name": "UFIFRANCE PATRIMOINE QUIMPER", "lat": 47.97607, "lon": -4.09792, "heureArr": "14:50", "tempsPoint": "00:01", "heureDep": "14:51", "distNextKm": "7.9", "tempsNext": "00:13", "kmTotal": "29.55", "movedFrom1904": false}, {"order": 9, "name": "LECLERC QUIMPER", "lat": 48.01538, "lon": -4.08064, "heureArr": "15:04", "tempsPoint": "00:01", "heureDep": "15:05", "distNextKm": "1.5", "tempsNext": "00:05", "kmTotal": "31.05", "movedFrom1904": false}, {"order": 10, "name": "RELAIS CA QUIMPER", "lat": 48.01173, "lon": -4.09354, "heureArr": "15:10", "tempsPoint": "00:01", "heureDep": "15:11", "distNextKm": "0", "tempsNext": "00:00", "kmTotal": "31.05", "movedFrom1904": false}, {"order": 11, "name": "CA29 QUIMPER SIEGE", "lat": 48.01173, "lon": -4.09354, "heureArr": "15:11", "tempsPoint": "00:01", "heureDep": "15:12", "distNextKm": "5.3", "tempsNext": "00:13", "kmTotal": "36.35", "movedFrom1904": false}, {"order": 12, "name": "CMB UT QUIMPER CENTRE", "lat": 47.97825, "lon": -4.10453, "heureArr": "15:25", "tempsPoint": "00:01", "heureDep": "15:26", "distNextKm": "0.15", "tempsNext": "00:01", "kmTotal": "36.5", "movedFrom1904": false}, {"order": 13, "name": "CA QUIMPER APP", "lat": 47.97785, "lon": -4.10461, "heureArr": "15:27", "tempsPoint": "00:01", "heureDep": "15:28", "distNextKm": "0.85", "tempsNext": "00:03", "kmTotal": "37.35", "movedFrom1904": false}, {"order": 14, "name": "BPGO AG ENTREPRISES QUIMPER", "lat": 47.9773, "lon": -4.0966, "heureArr": "15:31", "tempsPoint": "00:01", "heureDep": "15:32", "distNextKm": "0.29", "tempsNext": "00:01", "kmTotal": "37.64", "movedFrom1904": false}, {"order": 15, "name": "CDR QUIMPER", "lat": 47.97882, "lon": -4.09694, "heureArr": "15:33", "tempsPoint": "00:01", "heureDep": "15:34", "distNextKm": "0.65", "tempsNext": "00:02", "kmTotal": "38.29", "movedFrom1904": false}, {"order": 16, "name": "CIC FINISTERE SUD ENTREPRISES", "lat": 47.97889, "lon": -4.10379, "heureArr": "15:36", "tempsPoint": "00:01", "heureDep": "15:37", "distNextKm": "1.5", "tempsNext": "00:03", "kmTotal": "39.79", "movedFrom1904": false}, {"order": 17, "name": "BPGO AG PROFESSIONNELS QUIMPER", "lat": 47.98768, "lon": -4.10817, "heureArr": "15:40", "tempsPoint": "00:01", "heureDep": "15:41", "distNextKm": "1.4", "tempsNext": "00:04", "kmTotal": "41.19", "movedFrom1904": false}, {"order": 18, "name": "CIC QUIMPER ODET", "lat": 47.99487, "lon": -4.10429, "heureArr": "15:45", "tempsPoint": "00:01", "heureDep": "15:46", "distNextKm": "2.3", "tempsNext": "00:08", "kmTotal": "43.49", "movedFrom1904": false}, {"order": 19, "name": "CMB QUIMPER CENTRE", "lat": 47.99612, "lon": -4.10618, "heureArr": "15:54", "tempsPoint": "00:01", "heureDep": "15:55", "distNextKm": "0.24", "tempsNext": "00:02", "kmTotal": "43.73", "movedFrom1904": false}, {"order": 20, "name": "CA QUIMPER ST MATHIEU", "lat": 47.99689, "lon": -4.10881, "heureArr": "15:57", "tempsPoint": "00:01", "heureDep": "15:58", "distNextKm": "2.8", "tempsNext": "00:06", "kmTotal": "46.53", "movedFrom1904": false}, {"order": 21, "name": "CMB QUIMPER KERFEUNTEUN", "lat": 48.01037, "lon": -4.09702, "heureArr": "16:04", "tempsPoint": "00:01", "heureDep": "16:05", "distNextKm": "0.054", "tempsNext": "00:01", "kmTotal": "46.584", "movedFrom1904": false}, {"order": 22, "name": "CA QUIMPER PENVILLERS", "lat": 48.01027, "lon": -4.09634, "heureArr": "16:06", "tempsPoint": "00:01", "heureDep": "16:07", "distNextKm": "2.8", "tempsNext": "00:09", "kmTotal": "49.384", "movedFrom1904": false}, {"order": 23, "name": "DR PALLADIO QUIMPER", "lat": 47.99374, "lon": -4.1097, "heureArr": "16:16", "tempsPoint": "00:01", "heureDep": "16:17", "distNextKm": "3.3", "tempsNext": "00:08", "kmTotal": "52.684", "movedFrom1904": false}, {"order": 24, "name": "DR TUBERT DAVID QUIMPER", "lat": 48.00788, "lon": -4.09682, "heureArr": "16:25", "tempsPoint": "00:01", "heureDep": "16:26", "distNextKm": "0.4", "tempsNext": "00:01", "kmTotal": "53.084", "movedFrom1904": false}, {"order": 25, "name": "DR DICKSONIA MAO QUIMPER", "lat": 48.00452, "lon": -4.09818, "heureArr": "16:27", "tempsPoint": "00:01", "heureDep": "16:28", "distNextKm": "0.12", "tempsNext": "00:01", "kmTotal": "53.204", "movedFrom1904": false}, {"order": 26, "name": "DR LEGAIGNOUX QUIMPER", "lat": 48.00363, "lon": -4.09857, "heureArr": "16:29", "tempsPoint": "00:01", "heureDep": "16:30", "distNextKm": "0.55", "tempsNext": "00:04", "kmTotal": "53.754", "movedFrom1904": false}, {"order": 27, "name": "DR JAOUEN QUIMPER", "lat": 48.00662, "lon": -4.09549, "heureArr": "16:34", "tempsPoint": "00:01", "heureDep": "16:35", "distNextKm": "2.9", "tempsNext": "00:06", "kmTotal": "56.654", "movedFrom1904": false}, {"order": 28, "name": "CMB DD 29 QUIMPER", "lat": 48.01793, "lon": -4.08459, "heureArr": "16:41", "tempsPoint": "00:01", "heureDep": "16:42", "distNextKm": "3.7", "tempsNext": "00:07", "kmTotal": "60.354", "movedFrom1904": false}, {"order": 29, "name": "MAGASIN VERT QUIMPER", "lat": 47.99635, "lon": -4.07801, "heureArr": "16:49", "tempsPoint": "00:01", "heureDep": "16:50", "distNextKm": "3.8", "tempsNext": "00:06", "kmTotal": "64.154", "movedFrom1904": false}, {"order": 30, "name": "CER 29 QUIMPER", "lat": 48.01059, "lon": -4.07367, "heureArr": "16:56", "tempsPoint": "00:01", "heureDep": "16:57", "distNextKm": "4.1", "tempsNext": "00:05", "kmTotal": "68.254", "movedFrom1904": false}, {"order": 31, "name": "DEPOT TCS QUIMPER", "lat": 48.00223, "lon": -4.04949, "heureArr": "17:02", "tempsPoint": "00:02", "heureDep": "17:04", "distNextKm": "", "tempsNext": "", "kmTotal": "", "movedFrom1904": false, "displayName": "DEPOT TCS QUIMPER — Départ/Arrivée"}], "maxOrder": 31, "kmTotal": "68.254", "depotOrders": [1, 31], "depotLat": 48.002229060510025, "depotLon": -4.0496543853909355, "flagSize": 38}, {"id": "t1945", "name": "Tournée N°1945", "color": "#f97316", "points": [{"order": 1, "name": "DEPOT TCS QUIMPER", "lat": 48.00223, "lon": -4.04949, "heureArr": "16:45", "tempsPoint": "00:02", "heureDep": "16:47", "distNextKm": "25", "tempsNext": "00:26", "kmTotal": "25", "movedFrom1904": false, "displayName": "DEPOT TCS QUIMPER — Départ/Arrivée"}, {"order": 2, "name": "IDX DR MARZINKELLER PONT L'ABBE", "lat": 47.86597, "lon": -4.22749, "heureArr": "17:13", "tempsPoint": "00:01", "heureDep": "17:14", "distNextKm": "8", "tempsNext": "00:13", "kmTotal": "33", "movedFrom1904": false}, {"order": 3, "name": "QUEGUINER MATERIAUX PLOMEUR", "lat": 47.82187, "lon": -4.28817, "heureArr": "17:27", "tempsPoint": "00:01", "heureDep": "17:28", "distNextKm": "0.55", "tempsNext": "00:02", "kmTotal": "33.55", "movedFrom1904": false}, {"order": 4, "name": "CMB CAP CAVAL", "lat": 47.82063, "lon": -4.28748, "heureArr": "17:30", "tempsPoint": "00:01", "heureDep": "17:31", "distNextKm": "2.9", "tempsNext": "00:05", "kmTotal": "36.45", "movedFrom1904": false}, {"order": 5, "name": "DRS BRELIVET VILLARD PLOMEUR", "lat": 47.84111, "lon": -4.28182, "heureArr": "17:36", "tempsPoint": "00:01", "heureDep": "17:37", "distNextKm": "5.4", "tempsNext": "00:08", "kmTotal": "41.85", "movedFrom1904": false}, {"order": 6, "name": "CER 29 PONT L ABBE", "lat": 47.8651, "lon": -4.22567, "heureArr": "17:45", "tempsPoint": "00:01", "heureDep": "17:46", "distNextKm": "0.55", "tempsNext": "00:02", "kmTotal": "42.4", "movedFrom1904": false}, {"order": 7, "name": "CMB PONT L'ABBE", "lat": 47.86513, "lon": -4.22397, "heureArr": "17:48", "tempsPoint": "00:01", "heureDep": "17:49", "distNextKm": "0.8", "tempsNext": "00:04", "kmTotal": "43.2", "movedFrom1904": false}, {"order": 8, "name": "BNPP PONT L ABBE", "lat": 47.86461, "lon": -4.22288, "heureArr": "17:53", "tempsPoint": "00:01", "heureDep": "17:54", "distNextKm": "0.65", "tempsNext": "00:03", "kmTotal": "43.85", "movedFrom1904": false}, {"order": 9, "name": "CIC PONT L ABBE", "lat": 47.86686, "lon": -4.22296, "heureArr": "17:57", "tempsPoint": "00:01", "heureDep": "17:58", "distNextKm": "0.95", "tempsNext": "00:03", "kmTotal": "44.8", "movedFrom1904": false}, {"order": 10, "name": "DR HASCOET ERWAN PONT L'ABBE", "lat": 47.86245, "lon": -4.23225, "heureArr": "18:01", "tempsPoint": "00:01", "heureDep": "18:02", "distNextKm": "1.6", "tempsNext": "00:04", "kmTotal": "46.4", "movedFrom1904": false}, {"order": 11, "name": "MAGASIN VERT PLONEOUR PONT LAB", "lat": 47.87017, "lon": -4.23945, "heureArr": "18:06", "tempsPoint": "00:01", "heureDep": "18:07", "distNextKm": "12.4", "tempsNext": "00:14", "kmTotal": "58.8", "movedFrom1904": false}, {"order": 12, "name": "DR POUPON PLOMELIN", "lat": 47.93596, "lon": -4.15518, "heureArr": "18:21", "tempsPoint": "00:01", "heureDep": "18:22", "distNextKm": "4.3", "tempsNext": "00:06", "kmTotal": "63.1", "movedFrom1904": false}, {"order": 13, "name": "SICARBU PLUGUFFAN", "lat": 47.95886, "lon": -4.1672, "heureArr": "18:28", "tempsPoint": "00:01", "heureDep": "18:29", "distNextKm": "7.1", "tempsNext": "00:07", "kmTotal": "70.2", "movedFrom1904": false}, {"order": 14, "name": "DR KERVIEL QUIMPER", "lat": 47.97838, "lon": -4.10379, "heureArr": "18:36", "tempsPoint": "00:01", "heureDep": "18:37", "distNextKm": "0.11", "tempsNext": "00:01", "kmTotal": "70.31", "movedFrom1904": false}, {"order": 15, "name": "DR JOSSO QUIMPER", "lat": 47.97789, "lon": -4.10461, "heureArr": "18:38", "tempsPoint": "00:01", "heureDep": "18:39", "distNextKm": "6.9", "tempsNext": "00:11", "kmTotal": "77.21", "movedFrom1904": false}, {"order": 16, "name": "DEPOT TCS QUIMPER", "lat": 48.00223, "lon": -4.04949, "heureArr": "18:50", "tempsPoint": "00:01", "heureDep": "18:51", "distNextKm": "", "tempsNext": "", "kmTotal": "", "movedFrom1904": false, "displayName": "DEPOT TCS QUIMPER — Départ/Arrivée"}], "maxOrder": 16, "kmTotal": "77.21", "depotOrders": [1, 16], "depotLat": 48.002229060510025, "depotLon": -4.0496543853909355, "flagSize": 38}, {"id": "t1946", "name": "Tournée N°1946", "color": "#7c3aed", "points": [{"order": 1, "name": "DEPOT TCS QUIMPER", "lat": 48.00223, "lon": -4.04949, "heureArr": "17:00", "tempsPoint": "00:02", "heureDep": "17:02", "distNextKm": "7.9", "tempsNext": "00:14", "kmTotal": "7.9", "movedFrom1904": false, "displayName": "DEPOT TCS QUIMPER — Départ/Arrivée"}, {"order": 2, "name": "GENERATION QUIMPER", "lat": 47.96823, "lon": -4.09302, "heureArr": "17:16", "tempsPoint": "00:01", "heureDep": "17:17", "distNextKm": "11.6", "tempsNext": "00:14", "kmTotal": "19.5", "movedFrom1904": false}, {"order": 3, "name": "DR DELANTE CLOHARS FOUESNANT", "lat": 47.89008, "lon": -4.09627, "heureArr": "17:31", "tempsPoint": "00:01", "heureDep": "17:32", "distNextKm": "8.6", "tempsNext": "00:11", "kmTotal": "28.1", "movedFrom1904": false}, {"order": 4, "name": "SA BIGOUDIS COMBRIT", "lat": 47.88546, "lon": -4.16978, "heureArr": "17:43", "tempsPoint": "00:01", "heureDep": "17:44", "distNextKm": "7.1", "tempsNext": "00:09", "kmTotal": "35.2", "movedFrom1904": false}, {"order": 5, "name": "ETS MATHIS ORTHO BENODET", "lat": 47.87852, "lon": -4.09502, "heureArr": "17:53", "tempsPoint": "00:01", "heureDep": "17:54", "distNextKm": "6.4", "tempsNext": "00:09", "kmTotal": "41.6", "movedFrom1904": false}, {"order": 6, "name": "DR SOURON FOUESNANT", "lat": 47.88886, "lon": -4.02033, "heureArr": "18:03", "tempsPoint": "00:01", "heureDep": "18:04", "distNextKm": "0.75", "tempsNext": "00:02", "kmTotal": "42.35", "movedFrom1904": false}, {"order": 7, "name": "CMB FOUESNANT", "lat": 47.89028, "lon": -4.01408, "heureArr": "18:06", "tempsPoint": "00:01", "heureDep": "18:07", "distNextKm": "0.45", "tempsNext": "00:01", "kmTotal": "42.8", "movedFrom1904": false}, {"order": 8, "name": "DRS SELLIN LANDURE FOUESNANT", "lat": 47.8903, "lon": -4.01299, "heureArr": "18:08", "tempsPoint": "00:01", "heureDep": "18:09", "distNextKm": "0.4", "tempsNext": "00:02", "kmTotal": "43.2", "movedFrom1904": false}, {"order": 9, "name": "CIC FOUESNANT", "lat": 47.89329, "lon": -4.01174, "heureArr": "18:11", "tempsPoint": "00:01", "heureDep": "18:12", "distNextKm": "0.048", "tempsNext": "00:01", "kmTotal": "43.248", "movedFrom1904": false}, {"order": 10, "name": "SG FOUESNANT", "lat": 47.89367, "lon": -4.01147, "heureArr": "18:13", "tempsPoint": "00:01", "heureDep": "18:14", "distNextKm": "0.071", "tempsNext": "00:01", "kmTotal": "43.319", "movedFrom1904": false}, {"order": 11, "name": "BNPP FOUESNANT", "lat": 47.8942, "lon": -4.01112, "heureArr": "18:15", "tempsPoint": "00:01", "heureDep": "18:16", "distNextKm": "1.8", "tempsNext": "00:04", "kmTotal": "45.119", "movedFrom1904": false}, {"order": 12, "name": "IDX VETO FOUESNANT", "lat": 47.89664, "lon": -4.01867, "heureArr": "18:20", "tempsPoint": "00:01", "heureDep": "18:21", "distNextKm": "1.4", "tempsNext": "00:03", "kmTotal": "46.519", "movedFrom1904": false}, {"order": 13, "name": "MAGASIN VERT PLEUVEN", "lat": 47.90144, "lon": -4.02721, "heureArr": "18:24", "tempsPoint": "00:01", "heureDep": "18:25", "distNextKm": "10.5", "tempsNext": "00:14", "kmTotal": "57.019", "movedFrom1904": false}, {"order": 14, "name": "DR LEGAL QUIMPER", "lat": 47.97209, "lon": -4.08815, "heureArr": "18:39", "tempsPoint": "00:01", "heureDep": "18:40", "distNextKm": "0.9", "tempsNext": "00:03", "kmTotal": "57.919", "movedFrom1904": false}, {"order": 15, "name": "CER 29 QUIMPER KERADENNEC", "lat": 47.97368, "lon": -4.08502, "heureArr": "18:43", "tempsPoint": "00:01", "heureDep": "18:44", "distNextKm": "6.3", "tempsNext": "00:11", "kmTotal": "64.219", "movedFrom1904": false}, {"order": 16, "name": "CMB ERGUE GABERIC", "lat": 47.99915, "lon": -4.05319, "heureArr": "18:55", "tempsPoint": "00:01", "heureDep": "18:56", "distNextKm": "0.2", "tempsNext": "00:01", "kmTotal": "64.419", "movedFrom1904": false}, {"order": 17, "name": "CIC ERGUE GABERIC", "lat": 47.99945, "lon": -4.05424, "heureArr": "18:57", "tempsPoint": "00:01", "heureDep": "18:58", "distNextKm": "4", "tempsNext": "00:05", "kmTotal": "68.419", "movedFrom1904": false}, {"order": 18, "name": "BRETECHE OUEST ERGUE", "lat": 48.00982, "lon": -4.02025, "heureArr": "19:03", "tempsPoint": "00:01", "heureDep": "19:04", "distNextKm": "3.7", "tempsNext": "00:04", "kmTotal": "72.119", "movedFrom1904": false}, {"order": 19, "name": "DEPOT TCS QUIMPER", "lat": 48.00223, "lon": -4.04949, "heureArr": "19:08", "tempsPoint": "00:02", "heureDep": "19:10", "distNextKm": "", "tempsNext": "", "kmTotal": "", "movedFrom1904": false, "displayName": "DEPOT TCS QUIMPER — Départ/Arrivée"}], "maxOrder": 19, "kmTotal": "72.119", "depotOrders": [1, 19], "depotLat": 48.002229060510025, "depotLon": -4.0496543853909355, "flagSize": 38}] },
+    modified: { name: 'Tournées modifiées (1904 supprimée)', tours: [{"id": "t1902", "name": "Tournée N°1902", "color": "#2563eb", "points": [{"order": 1, "name": "DEPOT TCS QUIMPER", "lat": 48.00223, "lon": -4.04949, "heureArr": "17:00", "tempsPoint": "00:02", "heureDep": "17:02", "distNextKm": "5.5", "tempsNext": "00:07", "kmTotal": "5.5", "movedFrom1904": false, "displayName": "DEPOT TCS QUIMPER — Départ/Arrivée"}, {"order": 2, "name": "UDAF QUIMPER", "lat": 48.01772, "lon": -4.09719, "heureArr": "17:09", "tempsPoint": "00:01", "heureDep": "17:10", "distNextKm": "1.3", "tempsNext": "00:04", "kmTotal": "6.8", "movedFrom1904": false}, {"order": 3, "name": "CA29 QUIMPER SIEGE", "lat": 48.011712, "lon": -4.094581, "heureArr": "17:14", "tempsPoint": "00:01", "heureDep": "17:15", "distNextKm": "7.2", "tempsNext": "00:09", "kmTotal": "14", "movedFrom1904": false}, {"order": 4, "name": "LOCARMOR QUIMPER", "lat": 48.00165, "lon": -4.14823, "heureArr": "17:24", "tempsPoint": "00:01", "heureDep": "17:25", "distNextKm": "15.2", "tempsNext": "00:16", "kmTotal": "29.2", "movedFrom1904": false}, {"order": 5, "name": "SUPER U LANDUDEC", "lat": 48.00172, "lon": -4.33709, "heureArr": "17:41", "tempsPoint": "00:01", "heureDep": "17:42", "distNextKm": "7.4", "tempsNext": "00:09", "kmTotal": "36.6", "movedFrom1904": false}, {"order": 6, "name": "CMB PLOZEVET", "lat": 47.98553, "lon": -4.42658, "heureArr": "17:51", "tempsPoint": "00:01", "heureDep": "17:52", "distNextKm": "0.041", "tempsNext": "00:01", "kmTotal": "36.641", "movedFrom1904": false}, {"order": 7, "name": "CA PLOZEVET", "lat": 47.98552, "lon": -4.42604, "heureArr": "17:53", "tempsPoint": "00:01", "heureDep": "17:54", "distNextKm": "6.6", "tempsNext": "00:08", "kmTotal": "43.241", "movedFrom1904": false}, {"order": 8, "name": "IDX DR RABRE PLOUHINEC", "lat": 48.01569, "lon": -4.49607, "heureArr": "18:02", "tempsPoint": "00:01", "heureDep": "18:03", "distNextKm": "4", "tempsNext": "00:08", "kmTotal": "47.241", "movedFrom1904": false}, {"order": 9, "name": "CA AUDIERNE", "lat": 48.02368, "lon": -4.53863, "heureArr": "18:11", "tempsPoint": "00:01", "heureDep": "18:12", "distNextKm": "0.11", "tempsNext": "00:02", "kmTotal": "47.351", "movedFrom1904": false}, {"order": 10, "name": "CIC AUDIERNE", "lat": 48.02385, "lon": -4.54015, "heureArr": "18:14", "tempsPoint": "00:01", "heureDep": "18:15", "distNextKm": "1.3", "tempsNext": "00:02", "kmTotal": "48.651", "movedFrom1904": false}, {"order": 11, "name": "CMB CAP SIZUN", "lat": 48.02749, "lon": -4.55523, "heureArr": "18:17", "tempsPoint": "00:01", "heureDep": "18:18", "distNextKm": "0.21", "tempsNext": "00:03", "kmTotal": "48.861", "movedFrom1904": false}, {"order": 12, "name": "LECLERC AUDIERNE", "lat": 48.02886, "lon": -4.55665, "heureArr": "18:21", "tempsPoint": "00:01", "heureDep": "18:22", "distNextKm": "8.3", "tempsNext": "00:10", "kmTotal": "57.161", "movedFrom1904": false}, {"order": 13, "name": "CA PONT CROIX", "lat": 48.04347, "lon": -4.48925, "heureArr": "18:32", "tempsPoint": "00:01", "heureDep": "18:33", "distNextKm": "0.85", "tempsNext": "00:02", "kmTotal": "58.011", "movedFrom1904": false}, {"order": 14, "name": "POINT VERT PONT CROIX", "lat": 48.04196, "lon": -4.49954, "heureArr": "18:35", "tempsPoint": "00:01", "heureDep": "18:36", "distNextKm": "14.9", "tempsNext": "00:18", "kmTotal": "72.911", "movedFrom1904": false}, {"order": 15, "name": "IDX SELARL VET DE TREBOUL", "lat": 48.08576, "lon": -4.34535, "heureArr": "18:54", "tempsPoint": "00:01", "heureDep": "18:55", "distNextKm": "1.3", "tempsNext": "00:03", "kmTotal": "74.211", "movedFrom1904": false}, {"order": 16, "name": "LECLERC DOUARNENEZ TREBOUL", "lat": 48.09159, "lon": -4.34561, "heureArr": "18:58", "tempsPoint": "00:01", "heureDep": "18:59", "distNextKm": "1.3", "tempsNext": "00:04", "kmTotal": "75.511", "movedFrom1904": false}, {"order": 17, "name": "CA TREBOUL", "lat": 48.09647, "lon": -4.34372, "heureArr": "19:03", "tempsPoint": "00:01", "heureDep": "19:04", "distNextKm": "0.007", "tempsNext": "00:01", "kmTotal": "75.518", "movedFrom1904": false}, {"order": 18, "name": "CMB TREBOUL", "lat": 48.09644, "lon": -4.34381, "heureArr": "19:05", "tempsPoint": "00:01", "heureDep": "19:06", "distNextKm": "1.6", "tempsNext": "00:04", "kmTotal": "77.118", "movedFrom1904": false}, {"order": 19, "name": "DR SPATARIU DOUARNENEZ", "lat": 48.09197, "lon": -4.33148, "heureArr": "19:10", "tempsPoint": "00:01", "heureDep": "19:11", "distNextKm": "0.032", "tempsNext": "00:01", "kmTotal": "77.15", "movedFrom1904": false}, {"order": 20, "name": "CER29 DOUARNENEZ LA BAIE", "lat": 48.09221, "lon": -4.33116, "heureArr": "19:12", "tempsPoint": "00:01", "heureDep": "19:13", "distNextKm": "0.18", "tempsNext": "00:01", "kmTotal": "77.33", "movedFrom1904": false}, {"order": 21, "name": "CA DOUARNENEZ", "lat": 48.09299, "lon": -4.32953, "heureArr": "19:14", "tempsPoint": "00:01", "heureDep": "19:15", "distNextKm": "0.092", "tempsNext": "00:01", "kmTotal": "77.422", "movedFrom1904": false}, {"order": 22, "name": "CMB DOUARNENEZ CENTRE", "lat": 48.0934, "lon": -4.32919, "heureArr": "19:16", "tempsPoint": "00:01", "heureDep": "19:17", "distNextKm": "0.052", "tempsNext": "00:01", "kmTotal": "77.474", "movedFrom1904": false}, {"order": 23, "name": "BNPP DOUARNENEZ", "lat": 48.09379, "lon": -4.32951, "heureArr": "19:18", "tempsPoint": "00:01", "heureDep": "19:19", "distNextKm": "0.35", "tempsNext": "00:01", "kmTotal": "77.824", "movedFrom1904": false}, {"order": 24, "name": "CIC DOUARNENEZ", "lat": 48.09455, "lon": -4.32693, "heureArr": "19:20", "tempsPoint": "00:01", "heureDep": "19:21", "distNextKm": "2.8", "tempsNext": "00:07", "kmTotal": "80.624", "movedFrom1904": false}, {"order": 25, "name": "CER 29 DOUARNENEZ", "lat": 48.07966, "lon": -4.32036, "heureArr": "19:28", "tempsPoint": "00:01", "heureDep": "19:29", "distNextKm": "1.2", "tempsNext": "00:03", "kmTotal": "81.824", "movedFrom1904": false}, {"order": 26, "name": "MAGASIN VERT DOUARNENEZ", "lat": 48.08485, "lon": -4.31175, "heureArr": "19:32", "tempsPoint": "00:01", "heureDep": "19:33", "distNextKm": "0.3", "tempsNext": "00:01", "kmTotal": "82.124", "movedFrom1904": false}, {"order": 27, "name": "DR BLANC RYAN DOUARNENEZ", "lat": 48.08527, "lon": -4.31239, "heureArr": "19:34", "tempsPoint": "00:01", "heureDep": "19:35", "distNextKm": "28.7", "tempsNext": "00:25", "kmTotal": "110.824", "movedFrom1904": false}, {"order": 28, "name": "DEPOT TCS QUIMPER", "lat": 48.00223, "lon": -4.04949, "heureArr": "20:00", "tempsPoint": "00:02", "heureDep": "20:02", "distNextKm": "", "tempsNext": "", "kmTotal": "", "movedFrom1904": false, "displayName": "DEPOT TCS QUIMPER — Départ/Arrivée"}], "maxOrder": 28, "kmTotal": "110.824", "depotOrders": [1, 28], "depotLat": 48.00223, "depotLon": -4.04949, "flagSize": 38}, {"id": "t1903", "name": "Tournée N°1903", "color": "#dc2626", "points": [{"order": 1, "name": "DEPOT TCS QUIMPER", "lat": 48.002229060510025, "lon": -4.0496543853909355, "heureArr": "17:00", "tempsPoint": "00:02", "heureDep": "17:02", "distNextKm": "5.5", "tempsNext": "00:08", "kmTotal": "5.5", "movedFrom1904": false, "displayName": "DEPOT TCS QUIMPER — Départ/Arrivée"}, {"order": 2, "name": "CA29 QUIMPER SIEGE", "lat": 48.011712, "lon": -4.094581, "heureArr": "17:10", "tempsPoint": "00:01", "heureDep": "17:11", "distNextKm": "5.5", "tempsNext": "00:08", "kmTotal": "11", "movedFrom1904": false}, {"order": 3, "name": "DEPOT TCS QUIMPER", "lat": 48.002222715391014, "lon": -4.049309202718841, "heureArr": "17:19", "tempsPoint": "00:01", "heureDep": "17:20", "distNextKm": "17.2", "tempsNext": "00:16", "kmTotal": "28.2", "movedFrom1904": false, "displayName": "DEPOT TCS QUIMPER — Passage"}, {"order": 4, "name": "EUREDEN CORAY", "lat": 48.05621, "lon": -3.84665, "heureArr": "17:36", "tempsPoint": "00:01", "heureDep": "17:37", "distNextKm": "1.6", "tempsNext": "00:03", "kmTotal": "29.8", "movedFrom1904": false}, {"order": 5, "name": "CA CORAY", "lat": 48.06063, "lon": -3.82963, "heureArr": "17:40", "tempsPoint": "00:01", "heureDep": "17:41", "distNextKm": "0.079", "tempsNext": "00:01", "kmTotal": "29.879", "movedFrom1904": false}, {"order": 6, "name": "CMB CORAY", "lat": 48.06088, "lon": -3.83025, "heureArr": "17:42", "tempsPoint": "00:01", "heureDep": "17:43", "distNextKm": "3.7", "tempsNext": "00:04", "kmTotal": "33.579", "movedFrom1904": false}, {"order": 7, "name": "CREPERIE BOSSER TOURCH", "lat": 48.02892, "lon": -3.82528, "heureArr": "17:47", "tempsPoint": "00:01", "heureDep": "17:48", "distNextKm": "11.3", "tempsNext": "00:13", "kmTotal": "44.879", "movedFrom1904": false}, {"order": 8, "name": "DR ZERBATO SCAER", "lat": 48.02824, "lon": -3.70051, "heureArr": "18:01", "tempsPoint": "00:01", "heureDep": "18:02", "distNextKm": "0.35", "tempsNext": "00:01", "kmTotal": "45.229", "movedFrom1904": false}, {"order": 9, "name": "CMB SCAER", "lat": 48.02683, "lon": -3.70134, "heureArr": "18:03", "tempsPoint": "00:01", "heureDep": "18:04", "distNextKm": "0.28", "tempsNext": "00:01", "kmTotal": "45.509", "movedFrom1904": false}, {"order": 10, "name": "CA SCAER", "lat": 48.02577, "lon": -3.70253, "heureArr": "18:05", "tempsPoint": "00:01", "heureDep": "18:06", "distNextKm": "1.4", "tempsNext": "00:03", "kmTotal": "46.909", "movedFrom1904": false}, {"order": 11, "name": "POINT VERT SCAER", "lat": 48.0212, "lon": -3.71404, "heureArr": "18:09", "tempsPoint": "00:01", "heureDep": "18:10", "distNextKm": "10.9", "tempsNext": "00:12", "kmTotal": "57.809", "movedFrom1904": false}, {"order": 12, "name": "POINT VERT BANNALEC", "lat": 47.93381, "lon": -3.70799, "heureArr": "18:22", "tempsPoint": "00:01", "heureDep": "18:23", "distNextKm": "1.1", "tempsNext": "00:02", "kmTotal": "58.909", "movedFrom1904": false}, {"order": 13, "name": "CMB BANNALEC", "lat": 47.93225, "lon": -3.69823, "heureArr": "18:25", "tempsPoint": "00:01", "heureDep": "18:26", "distNextKm": "0.047", "tempsNext": "00:01", "kmTotal": "58.956", "movedFrom1904": false}, {"order": 14, "name": "CA BANNALEC", "lat": 47.93237, "lon": -3.69779, "heureArr": "18:27", "tempsPoint": "00:01", "heureDep": "18:28", "distNextKm": "11.8", "tempsNext": "00:11", "kmTotal": "70.756", "movedFrom1904": false}, {"order": 15, "name": "DR IBRAHIM ROSPORDEN", "lat": 47.95827, "lon": -3.82672, "heureArr": "18:39", "tempsPoint": "00:01", "heureDep": "18:40", "distNextKm": "0.3", "tempsNext": "00:01", "kmTotal": "71.056", "movedFrom1904": false}, {"order": 16, "name": "CMB ROSPORDEN", "lat": 47.95896, "lon": -3.82937, "heureArr": "18:41", "tempsPoint": "00:01", "heureDep": "18:42", "distNextKm": "0.55", "tempsNext": "00:02", "kmTotal": "71.606", "movedFrom1904": false}, {"order": 17, "name": "CA ROSPORDEN", "lat": 47.95849, "lon": -3.82835, "heureArr": "18:44", "tempsPoint": "00:01", "heureDep": "18:45", "distNextKm": "0.85", "tempsNext": "00:05", "kmTotal": "72.456", "movedFrom1904": false}, {"order": 18, "name": "CER 29 ROSPORDEN", "lat": 47.95883, "lon": -3.83233, "heureArr": "18:50", "tempsPoint": "00:01", "heureDep": "18:51", "distNextKm": "1.6", "tempsNext": "00:03", "kmTotal": "74.056", "movedFrom1904": false}, {"order": 19, "name": "POINT VERT ROSPORDEN", "lat": 47.96082, "lon": -3.83034, "heureArr": "18:54", "tempsPoint": "00:01", "heureDep": "18:55", "distNextKm": "0.14", "tempsNext": "00:01", "kmTotal": "74.196", "movedFrom1904": false}, {"order": 20, "name": "DR BEKARI ROSPORDEN", "lat": 47.96093, "lon": -3.83213, "heureArr": "18:56", "tempsPoint": "00:01", "heureDep": "18:57", "distNextKm": "14", "tempsNext": "00:15", "kmTotal": "88.196", "movedFrom1904": false}, {"order": 21, "name": "AD LAB PROTHESES DENTAIRES ST", "lat": 47.96985, "lon": -4.0091, "markerColor": "#16a34a", "heureArr": "19:12", "tempsPoint": "00:01", "heureDep": "19:13", "distNextKm": "1.1", "tempsNext": "00:02", "kmTotal": "89.296", "movedFrom1904": true}, {"order": 22, "name": "LABORATOIRE DENTARC", "lat": 47.97346, "lon": -3.99544, "markerColor": "#16a34a", "heureArr": "19:15", "tempsPoint": "00:01", "heureDep": "19:16", "distNextKm": "4.1", "tempsNext": "00:06", "kmTotal": "93.396", "movedFrom1904": true}, {"order": 23, "name": "SPORT AUTO HONDA QUIMPER", "lat": 47.98335, "lon": -4.04062, "markerColor": "#16a34a", "heureArr": "19:22", "tempsPoint": "00:01", "heureDep": "19:23", "distNextKm": "8.9", "tempsNext": "00:13", "kmTotal": "102.296", "movedFrom1904": true}, {"order": 24, "name": "BRETECHE OUEST ERGUE", "lat": 48.00982, "lon": -4.02025, "heureArr": "19:36", "tempsPoint": "00:01", "heureDep": "19:37", "distNextKm": "3.7", "tempsNext": "00:05", "kmTotal": "105.996", "movedFrom1904": false}, {"order": 25, "name": "DEPOT TCS QUIMPER", "lat": 48.002229060510025, "lon": -4.0496543853909355, "heureArr": "19:42", "tempsPoint": "00:02", "heureDep": "19:44", "distNextKm": "", "tempsNext": "", "kmTotal": "", "movedFrom1904": false, "displayName": "DEPOT TCS QUIMPER — Départ/Arrivée"}], "maxOrder": 25, "kmTotal": "105.996", "depotOrders": [1, 25], "depotLat": 48.002229060510025, "depotLon": -4.0496543853909355, "flagSize": 38}, {"id": "t1944", "name": "Tournée N°1944", "color": "#0ea5e9", "points": [{"order": 1, "name": "DEPOT TCS QUIMPER", "lat": 48.00223, "lon": -4.04949, "heureArr": "14:00", "tempsPoint": "00:02", "heureDep": "14:02", "distNextKm": "6.9", "tempsNext": "00:10", "kmTotal": "6.9", "movedFrom1904": false, "displayName": "DEPOT TCS QUIMPER — Départ/Arrivée"}, {"order": 2, "name": "SG GR LE FINISTERE ASSURANCE Q", "lat": 47.97372, "lon": -4.0964, "heureArr": "14:12", "tempsPoint": "00:01", "heureDep": "14:13", "distNextKm": "1.3", "tempsNext": "00:03", "kmTotal": "8.2", "movedFrom1904": false}, {"order": 3, "name": "IDX DR GUYADER QUIMPER", "lat": 47.98108, "lon": -4.1039, "heureArr": "14:16", "tempsPoint": "00:01", "heureDep": "14:17", "distNextKm": "3.1", "tempsNext": "00:06", "kmTotal": "11.3", "movedFrom1904": false}, {"order": 4, "name": "SOGI PHIE D ERGUE QUIMPER", "lat": 47.98476, "lon": -4.06919, "heureArr": "14:23", "tempsPoint": "00:01", "heureDep": "14:24", "distNextKm": "3.6", "tempsNext": "00:07", "kmTotal": "14.9", "movedFrom1904": false}, {"order": 5, "name": "PELLICULE PHOTO QUIMPER", "lat": 47.9831, "lon": -4.10862, "heureArr": "14:31", "tempsPoint": "00:01", "heureDep": "14:32", "distNextKm": "3", "tempsNext": "00:08", "kmTotal": "17.9", "movedFrom1904": false}, {"order": 6, "name": "LA POSTE QUIMPER", "lat": 47.99536, "lon": -4.09977, "heureArr": "14:40", "tempsPoint": "00:01", "heureDep": "14:41", "distNextKm": "0.45", "tempsNext": "00:02", "kmTotal": "18.35", "movedFrom1904": false}, {"order": 7, "name": "BNPP QUIMPER", "lat": 47.99448, "lon": -4.1055, "heureArr": "14:43", "tempsPoint": "00:01", "heureDep": "14:44", "distNextKm": "3.3", "tempsNext": "00:06", "kmTotal": "21.65", "movedFrom1904": false}, {"order": 8, "name": "UFIFRANCE PATRIMOINE QUIMPER", "lat": 47.97607, "lon": -4.09792, "heureArr": "14:50", "tempsPoint": "00:01", "heureDep": "14:51", "distNextKm": "7.9", "tempsNext": "00:13", "kmTotal": "29.55", "movedFrom1904": false}, {"order": 9, "name": "LECLERC QUIMPER", "lat": 48.01538, "lon": -4.08064, "heureArr": "15:04", "tempsPoint": "00:01", "heureDep": "15:05", "distNextKm": "1.5", "tempsNext": "00:05", "kmTotal": "31.05", "movedFrom1904": false}, {"order": 10, "name": "RELAIS CA QUIMPER", "lat": 48.01173, "lon": -4.09354, "heureArr": "15:10", "tempsPoint": "00:01", "heureDep": "15:11", "distNextKm": "0", "tempsNext": "00:00", "kmTotal": "31.05", "movedFrom1904": false}, {"order": 11, "name": "CA29 QUIMPER SIEGE", "lat": 48.01173, "lon": -4.09354, "heureArr": "15:11", "tempsPoint": "00:01", "heureDep": "15:12", "distNextKm": "5.3", "tempsNext": "00:13", "kmTotal": "36.35", "movedFrom1904": false}, {"order": 12, "name": "CMB UT QUIMPER CENTRE", "lat": 47.97825, "lon": -4.10453, "heureArr": "15:25", "tempsPoint": "00:01", "heureDep": "15:26", "distNextKm": "0.15", "tempsNext": "00:01", "kmTotal": "36.5", "movedFrom1904": false}, {"order": 13, "name": "CA QUIMPER APP", "lat": 47.97785, "lon": -4.10461, "heureArr": "15:27", "tempsPoint": "00:01", "heureDep": "15:28", "distNextKm": "0.85", "tempsNext": "00:03", "kmTotal": "37.35", "movedFrom1904": false}, {"order": 14, "name": "BPGO AG ENTREPRISES QUIMPER", "lat": 47.9773, "lon": -4.0966, "heureArr": "15:31", "tempsPoint": "00:01", "heureDep": "15:32", "distNextKm": "0.29", "tempsNext": "00:01", "kmTotal": "37.64", "movedFrom1904": false}, {"order": 15, "name": "CDR QUIMPER", "lat": 47.97882, "lon": -4.09694, "heureArr": "15:33", "tempsPoint": "00:01", "heureDep": "15:34", "distNextKm": "0.65", "tempsNext": "00:02", "kmTotal": "38.29", "movedFrom1904": false}, {"order": 16, "name": "CIC FINISTERE SUD ENTREPRISES", "lat": 47.97889, "lon": -4.10379, "heureArr": "15:36", "tempsPoint": "00:01", "heureDep": "15:37", "distNextKm": "1.5", "tempsNext": "00:03", "kmTotal": "39.79", "movedFrom1904": false}, {"order": 17, "name": "BPGO AG PROFESSIONNELS QUIMPER", "lat": 47.98768, "lon": -4.10817, "heureArr": "15:40", "tempsPoint": "00:01", "heureDep": "15:41", "distNextKm": "1.4", "tempsNext": "00:04", "kmTotal": "41.19", "movedFrom1904": false}, {"order": 18, "name": "CIC QUIMPER ODET", "lat": 47.99487, "lon": -4.10429, "heureArr": "15:45", "tempsPoint": "00:01", "heureDep": "15:46", "distNextKm": "2.3", "tempsNext": "00:08", "kmTotal": "43.49", "movedFrom1904": false}, {"order": 19, "name": "CMB QUIMPER CENTRE", "lat": 47.99612, "lon": -4.10618, "heureArr": "15:54", "tempsPoint": "00:01", "heureDep": "15:55", "distNextKm": "0.24", "tempsNext": "00:02", "kmTotal": "43.73", "movedFrom1904": false}, {"order": 20, "name": "CA QUIMPER ST MATHIEU", "lat": 47.99689, "lon": -4.10881, "heureArr": "15:57", "tempsPoint": "00:01", "heureDep": "15:58", "distNextKm": "2.8", "tempsNext": "00:06", "kmTotal": "46.53", "movedFrom1904": false}, {"order": 21, "name": "CMB QUIMPER KERFEUNTEUN", "lat": 48.01037, "lon": -4.09702, "heureArr": "16:04", "tempsPoint": "00:01", "heureDep": "16:05", "distNextKm": "0.054", "tempsNext": "00:01", "kmTotal": "46.584", "movedFrom1904": false}, {"order": 22, "name": "CA QUIMPER PENVILLERS", "lat": 48.01027, "lon": -4.09634, "heureArr": "16:06", "tempsPoint": "00:01", "heureDep": "16:07", "distNextKm": "2.8", "tempsNext": "00:09", "kmTotal": "49.384", "movedFrom1904": false}, {"order": 23, "name": "DR PALLADIO QUIMPER", "lat": 47.99374, "lon": -4.1097, "heureArr": "16:16", "tempsPoint": "00:01", "heureDep": "16:17", "distNextKm": "3.3", "tempsNext": "00:08", "kmTotal": "52.684", "movedFrom1904": false}, {"order": 24, "name": "DR TUBERT DAVID QUIMPER", "lat": 48.00788, "lon": -4.09682, "heureArr": "16:25", "tempsPoint": "00:01", "heureDep": "16:26", "distNextKm": "0.4", "tempsNext": "00:01", "kmTotal": "53.084", "movedFrom1904": false}, {"order": 25, "name": "DR DICKSONIA MAO QUIMPER", "lat": 48.00452, "lon": -4.09818, "heureArr": "16:27", "tempsPoint": "00:01", "heureDep": "16:28", "distNextKm": "0.12", "tempsNext": "00:01", "kmTotal": "53.204", "movedFrom1904": false}, {"order": 26, "name": "DR LEGAIGNOUX QUIMPER", "lat": 48.00363, "lon": -4.09857, "heureArr": "16:29", "tempsPoint": "00:01", "heureDep": "16:30", "distNextKm": "0.55", "tempsNext": "00:04", "kmTotal": "53.754", "movedFrom1904": false}, {"order": 27, "name": "DR JAOUEN QUIMPER", "lat": 48.00662, "lon": -4.09549, "heureArr": "16:34", "tempsPoint": "00:01", "heureDep": "16:35", "distNextKm": "2.9", "tempsNext": "00:06", "kmTotal": "56.654", "movedFrom1904": false}, {"order": 28, "name": "CMB DD 29 QUIMPER", "lat": 48.01793, "lon": -4.08459, "heureArr": "16:41", "tempsPoint": "00:01", "heureDep": "16:42", "distNextKm": "3.7", "tempsNext": "00:07", "kmTotal": "60.354", "movedFrom1904": false}, {"order": 29, "name": "MAGASIN VERT QUIMPER", "lat": 47.99635, "lon": -4.07801, "heureArr": "16:49", "tempsPoint": "00:01", "heureDep": "16:50", "distNextKm": "3.8", "tempsNext": "00:06", "kmTotal": "64.154", "movedFrom1904": false}, {"order": 30, "name": "CER 29 QUIMPER", "lat": 48.01059, "lon": -4.07367, "heureArr": "16:56", "tempsPoint": "00:01", "heureDep": "16:57", "distNextKm": "4.1", "tempsNext": "00:05", "kmTotal": "68.254", "movedFrom1904": false}, {"order": 31, "name": "DEPOT TCS QUIMPER", "lat": 48.00223, "lon": -4.04949, "heureArr": "17:02", "tempsPoint": "00:02", "heureDep": "17:04", "distNextKm": "", "tempsNext": "", "kmTotal": "", "movedFrom1904": false, "displayName": "DEPOT TCS QUIMPER — Départ/Arrivée"}], "maxOrder": 31, "kmTotal": "68.254", "depotOrders": [1, 31], "depotLat": 48.00223, "depotLon": -4.04949, "flagSize": 38}, {"id": "t1945", "name": "Tournée N°1945", "color": "#f97316", "points": [{"order": 1, "name": "DEPOT TCS QUIMPER", "lat": 48.00223, "lon": -4.04949, "heureArr": "16:45", "tempsPoint": "00:02", "heureDep": "16:47", "distNextKm": "25", "tempsNext": "00:26", "kmTotal": "25", "movedFrom1904": false, "displayName": "DEPOT TCS QUIMPER — Départ/Arrivée"}, {"order": 2, "name": "IDX DR MARZINKELLER PONT L'ABBE", "lat": 47.86597, "lon": -4.22749, "heureArr": "17:13", "tempsPoint": "00:01", "heureDep": "17:14", "distNextKm": "8", "tempsNext": "00:13", "kmTotal": "33", "movedFrom1904": false}, {"order": 3, "name": "QUEGUINER MATERIAUX PLOMEUR", "lat": 47.82187, "lon": -4.28817, "heureArr": "17:27", "tempsPoint": "00:01", "heureDep": "17:28", "distNextKm": "0.55", "tempsNext": "00:02", "kmTotal": "33.55", "movedFrom1904": false}, {"order": 4, "name": "CMB CAP CAVAL", "lat": 47.82063, "lon": -4.28748, "heureArr": "17:30", "tempsPoint": "00:01", "heureDep": "17:31", "distNextKm": "2.9", "tempsNext": "00:05", "kmTotal": "36.45", "movedFrom1904": false}, {"order": 5, "name": "DRS BRELIVET VILLARD PLOMEUR", "lat": 47.84111, "lon": -4.28182, "heureArr": "17:36", "tempsPoint": "00:01", "heureDep": "17:37", "distNextKm": "5.4", "tempsNext": "00:08", "kmTotal": "41.85", "movedFrom1904": false}, {"order": 6, "name": "CER 29 PONT L ABBE", "lat": 47.8651, "lon": -4.22567, "heureArr": "17:45", "tempsPoint": "00:01", "heureDep": "17:46", "distNextKm": "0.55", "tempsNext": "00:02", "kmTotal": "42.4", "movedFrom1904": false}, {"order": 7, "name": "CMB PONT L'ABBE", "lat": 47.86513, "lon": -4.22397, "heureArr": "17:48", "tempsPoint": "00:01", "heureDep": "17:49", "distNextKm": "0.8", "tempsNext": "00:04", "kmTotal": "43.2", "movedFrom1904": false}, {"order": 8, "name": "BNPP PONT L ABBE", "lat": 47.86461, "lon": -4.22288, "heureArr": "17:53", "tempsPoint": "00:01", "heureDep": "17:54", "distNextKm": "0.65", "tempsNext": "00:03", "kmTotal": "43.85", "movedFrom1904": false}, {"order": 9, "name": "CIC PONT L ABBE", "lat": 47.86686, "lon": -4.22296, "heureArr": "17:57", "tempsPoint": "00:01", "heureDep": "17:58", "distNextKm": "0.95", "tempsNext": "00:03", "kmTotal": "44.8", "movedFrom1904": false}, {"order": 10, "name": "DR HASCOET ERWAN PONT L'ABBE", "lat": 47.86245, "lon": -4.23225, "heureArr": "18:01", "tempsPoint": "00:01", "heureDep": "18:02", "distNextKm": "1.6", "tempsNext": "00:04", "kmTotal": "46.4", "movedFrom1904": false}, {"order": 11, "name": "MAGASIN VERT PLONEOUR PONT LAB", "lat": 47.87017, "lon": -4.23945, "heureArr": "18:06", "tempsPoint": "00:01", "heureDep": "18:07", "distNextKm": "5.7", "tempsNext": "00:08", "kmTotal": "52.1", "movedFrom1904": false}, {"order": 12, "name": "CMB PLONEOUR LANVERN", "lat": 47.9033, "lon": -4.28273, "markerColor": "#16a34a", "heureArr": "18:15", "tempsPoint": "00:01", "heureDep": "18:16", "distNextKm": "0.9", "tempsNext": "00:01", "kmTotal": "53", "movedFrom1904": true}, {"order": 13, "name": "CA PLONEOUR LANVERN", "lat": 47.90329, "lon": -4.28225, "markerColor": "#16a34a", "heureArr": "18:17", "tempsPoint": "00:01", "heureDep": "18:18", "distNextKm": "1.6", "tempsNext": "00:03", "kmTotal": "54.6", "movedFrom1904": true}, {"order": 14, "name": "EUREDEN PLONEOUR", "lat": 47.89848, "lon": -4.26363, "markerColor": "#16a34a", "heureArr": "18:21", "tempsPoint": "00:01", "heureDep": "18:22", "distNextKm": "0.9", "tempsNext": "00:02", "kmTotal": "55.5", "movedFrom1904": true}, {"order": 15, "name": "IDX VET SALVATORE LANVERN", "lat": 47.90076, "lon": -4.27284, "markerColor": "#16a34a", "heureArr": "18:24", "tempsPoint": "00:01", "heureDep": "18:25", "distNextKm": "0.01", "tempsNext": "00:01", "kmTotal": "55.51", "movedFrom1904": true}, {"order": 16, "name": "DR LE BAUT PLONEOUR LANVERN", "lat": 47.9009, "lon": -4.27286, "markerColor": "#16a34a", "heureArr": "18:26", "tempsPoint": "00:01", "heureDep": "18:27", "distNextKm": "15", "tempsNext": "00:16", "kmTotal": "70.51", "movedFrom1904": true}, {"order": 17, "name": "DR POUPON PLOMELIN", "lat": 47.93596, "lon": -4.15518, "heureArr": "18:43", "tempsPoint": "00:01", "heureDep": "18:44", "distNextKm": "4.3", "tempsNext": "00:06", "kmTotal": "74.81", "movedFrom1904": false}, {"order": 18, "name": "SICARBU PLUGUFFAN", "lat": 47.95886, "lon": -4.1672, "heureArr": "18:50", "tempsPoint": "00:01", "heureDep": "18:51", "distNextKm": "7.1", "tempsNext": "00:07", "kmTotal": "81.91", "movedFrom1904": false}, {"order": 19, "name": "EUREDEN PLUGUFFAN", "lat": 47.97935, "lon": -4.18971, "markerColor": "#16a34a", "heureArr": "18:58", "tempsPoint": "00:01", "heureDep": "18:59", "distNextKm": "3.3", "tempsNext": "00:03", "kmTotal": "85.21", "movedFrom1904": true}, {"order": 20, "name": "IDX DR GOUSSOT PLUGUFFAN", "lat": 47.97951, "lon": -4.18195, "markerColor": "#16a34a", "heureArr": "19:02", "tempsPoint": "00:01", "heureDep": "19:03", "distNextKm": "0.7", "tempsNext": "00:03", "kmTotal": "85.91", "movedFrom1904": true}, {"order": 21, "name": "CA PLUGUFFAN", "lat": 47.98, "lon": -4.18098, "markerColor": "#16a34a", "heureArr": "19:06", "tempsPoint": "00:01", "heureDep": "19:07", "distNextKm": "0.098", "tempsNext": "00:01", "kmTotal": "86.008", "movedFrom1904": true}, {"order": 22, "name": "DR HUON PLUGUFFAN", "lat": 47.98005, "lon": -4.18082, "markerColor": "#16a34a", "heureArr": "19:08", "tempsPoint": "00:01", "heureDep": "19:09", "distNextKm": "0.013", "tempsNext": "00:01", "kmTotal": "86.021", "movedFrom1904": true}, {"order": 23, "name": "CMB PLUGUFFAN", "lat": 47.98018, "lon": -4.1809, "markerColor": "#16a34a", "heureArr": "19:10", "tempsPoint": "00:01", "heureDep": "19:11", "distNextKm": "0.003", "tempsNext": "00:01", "kmTotal": "86.024", "movedFrom1904": true}, {"order": 24, "name": "DR KERVIEL QUIMPER", "lat": 47.97838, "lon": -4.10379, "heureArr": "18:58", "tempsPoint": "00:01", "heureDep": "18:59", "distNextKm": "6.8", "tempsNext": "00:09", "kmTotal": "92.824", "movedFrom1904": false}, {"order": 25, "name": "DR JOSSO QUIMPER", "lat": 47.97789, "lon": -4.10461, "heureArr": "19:08", "tempsPoint": "00:01", "heureDep": "19:09", "distNextKm": "6.9", "tempsNext": "00:11", "kmTotal": "99.724", "movedFrom1904": false}, {"order": 26, "name": "DEPOT TCS QUIMPER", "lat": 48.00223, "lon": -4.04949, "heureArr": "19:20", "tempsPoint": "00:01", "heureDep": "19:21", "distNextKm": "", "tempsNext": "", "kmTotal": "", "movedFrom1904": false, "displayName": "DEPOT TCS QUIMPER — Départ/Arrivée"}], "maxOrder": 26, "kmTotal": "99.724", "depotOrders": [1, 26], "depotLat": 48.00223, "depotLon": -4.04949, "flagSize": 38}, {"id": "t1946", "name": "Tournée N°1946", "color": "#7c3aed", "points": [{"order": 1, "name": "DEPOT TCS QUIMPER", "lat": 48.00223, "lon": -4.04949, "heureArr": "17:00", "tempsPoint": "00:02", "heureDep": "17:02", "distNextKm": "7.9", "tempsNext": "00:14", "kmTotal": "7.9", "movedFrom1904": false, "displayName": "DEPOT TCS QUIMPER — Départ/Arrivée"}, {"order": 2, "name": "GENERATION QUIMPER", "lat": 47.96823, "lon": -4.09302, "heureArr": "17:16", "tempsPoint": "00:01", "heureDep": "17:17", "distNextKm": "11.6", "tempsNext": "00:14", "kmTotal": "19.5", "movedFrom1904": false}, {"order": 3, "name": "DR DELANTE CLOHARS FOUESNANT", "lat": 47.89008, "lon": -4.09627, "heureArr": "17:31", "tempsPoint": "00:01", "heureDep": "17:32", "distNextKm": "8.6", "tempsNext": "00:11", "kmTotal": "28.1", "movedFrom1904": false}, {"order": 4, "name": "SA BIGOUDIS COMBRIT", "lat": 47.88546, "lon": -4.16978, "heureArr": "17:43", "tempsPoint": "00:01", "heureDep": "17:44", "distNextKm": "7.1", "tempsNext": "00:09", "kmTotal": "35.2", "movedFrom1904": false}, {"order": 5, "name": "ETS MATHIS ORTHO BENODET", "lat": 47.87852, "lon": -4.09502, "heureArr": "17:53", "tempsPoint": "00:01", "heureDep": "17:54", "distNextKm": "6.4", "tempsNext": "00:09", "kmTotal": "41.6", "movedFrom1904": false}, {"order": 6, "name": "DR SOURON FOUESNANT", "lat": 47.88886, "lon": -4.02033, "heureArr": "18:03", "tempsPoint": "00:01", "heureDep": "18:04", "distNextKm": "0.75", "tempsNext": "00:02", "kmTotal": "42.35", "movedFrom1904": false}, {"order": 7, "name": "CMB FOUESNANT", "lat": 47.89028, "lon": -4.01408, "heureArr": "18:06", "tempsPoint": "00:01", "heureDep": "18:07", "distNextKm": "0.45", "tempsNext": "00:01", "kmTotal": "42.8", "movedFrom1904": false}, {"order": 8, "name": "DRS SELLIN LANDURE FOUESNANT", "lat": 47.8903, "lon": -4.01299, "heureArr": "18:08", "tempsPoint": "00:01", "heureDep": "18:09", "distNextKm": "0.4", "tempsNext": "00:02", "kmTotal": "43.2", "movedFrom1904": false}, {"order": 9, "name": "CIC FOUESNANT", "lat": 47.89329, "lon": -4.01174, "heureArr": "18:11", "tempsPoint": "00:01", "heureDep": "18:12", "distNextKm": "0.048", "tempsNext": "00:01", "kmTotal": "43.248", "movedFrom1904": false}, {"order": 10, "name": "SG FOUESNANT", "lat": 47.89367, "lon": -4.01147, "heureArr": "18:13", "tempsPoint": "00:01", "heureDep": "18:14", "distNextKm": "0.071", "tempsNext": "00:01", "kmTotal": "43.319", "movedFrom1904": false}, {"order": 11, "name": "BNPP FOUESNANT", "lat": 47.8942, "lon": -4.01112, "heureArr": "18:15", "tempsPoint": "00:01", "heureDep": "18:16", "distNextKm": "1.8", "tempsNext": "00:04", "kmTotal": "45.119", "movedFrom1904": false}, {"order": 12, "name": "IDX VETO FOUESNANT", "lat": 47.89664, "lon": -4.01867, "heureArr": "18:20", "tempsPoint": "00:01", "heureDep": "18:21", "distNextKm": "1.4", "tempsNext": "00:03", "kmTotal": "46.519", "movedFrom1904": false}, {"order": 13, "name": "MAGASIN VERT PLEUVEN", "lat": 47.90144, "lon": -4.02721, "heureArr": "18:24", "tempsPoint": "00:01", "heureDep": "18:25", "distNextKm": "10.5", "tempsNext": "00:14", "kmTotal": "57.019", "movedFrom1904": false}, {"order": 14, "name": "DR LEGAL QUIMPER", "lat": 47.97209, "lon": -4.08815, "heureArr": "18:39", "tempsPoint": "00:01", "heureDep": "18:40", "distNextKm": "0.9", "tempsNext": "00:03", "kmTotal": "57.919", "movedFrom1904": false}, {"order": 15, "name": "CER 29 QUIMPER KERADENNEC", "lat": 47.97368, "lon": -4.08502, "heureArr": "18:43", "tempsPoint": "00:01", "heureDep": "18:44", "distNextKm": "4.9", "tempsNext": "00:07", "kmTotal": "62.819", "movedFrom1904": false}, {"order": 16, "name": "DR NICOLAS CECILE QUIMPER", "lat": 47.97571, "lon": -4.12081, "markerColor": "#16a34a", "heureArr": "18:51", "tempsPoint": "00:01", "heureDep": "18:52", "distNextKm": "0.65", "tempsNext": "00:01", "kmTotal": "63.469", "movedFrom1904": true}, {"order": 17, "name": "CMB QUIMPER PENHARS", "lat": 47.98103, "lon": -4.121, "markerColor": "#16a34a", "heureArr": "18:53", "tempsPoint": "00:01", "heureDep": "18:54", "distNextKm": "1.5", "tempsNext": "00:03", "kmTotal": "64.969", "movedFrom1904": true}, {"order": 18, "name": "CA QUIMPER KERMOYSAN", "lat": 47.98763, "lon": -4.12606, "markerColor": "#16a34a", "heureArr": "18:57", "tempsPoint": "00:01", "heureDep": "18:58", "distNextKm": "4.3", "tempsNext": "00:07", "kmTotal": "69.269", "movedFrom1904": true}, {"order": 19, "name": "DR CHOUPAULT QUIMPER", "lat": 47.98791, "lon": -4.09201, "markerColor": "#16a34a", "heureArr": "19:05", "tempsPoint": "00:01", "heureDep": "19:06", "distNextKm": "0.9", "tempsNext": "00:02", "kmTotal": "70.169", "movedFrom1904": true}, {"order": 20, "name": "CA QUIMPER ERGUE ARMEL", "lat": 47.98686, "lon": -4.08189, "markerColor": "#16a34a", "heureArr": "19:08", "tempsPoint": "00:01", "heureDep": "19:09", "distNextKm": "0.13", "tempsNext": "00:01", "kmTotal": "70.299", "movedFrom1904": true}, {"order": 21, "name": "CMB QUIMPER ERGUE ARMEL", "lat": 47.9863, "lon": -4.08027, "markerColor": "#16a34a", "heureArr": "19:10", "tempsPoint": "00:01", "heureDep": "19:11", "distNextKm": "1.1", "tempsNext": "00:03", "kmTotal": "71.399", "movedFrom1904": true}, {"order": 22, "name": "CAF QUIMPER", "lat": 47.98199, "lon": -4.07214, "markerColor": "#16a34a", "heureArr": "19:14", "tempsPoint": "00:01", "heureDep": "19:15", "distNextKm": "3.6", "tempsNext": "00:07", "kmTotal": "74.999", "movedFrom1904": true}, {"order": 23, "name": "CMB ERGUE GABERIC", "lat": 47.99915, "lon": -4.05319, "heureArr": "19:22", "tempsPoint": "00:01", "heureDep": "19:23", "distNextKm": "0.2", "tempsNext": "00:01", "kmTotal": "75.199", "movedFrom1904": false}, {"order": 24, "name": "CIC ERGUE GABERIC", "lat": 47.99945, "lon": -4.05424, "heureArr": "19:24", "tempsPoint": "00:01", "heureDep": "19:25", "distNextKm": "1.2", "tempsNext": "00:03", "kmTotal": "76.399", "movedFrom1904": false}, {"order": 25, "name": "DEPOT TCS QUIMPER", "lat": 48.00223, "lon": -4.04949, "heureArr": "19:28", "tempsPoint": "00:02", "heureDep": "19:30", "distNextKm": "", "tempsNext": "", "kmTotal": "", "movedFrom1904": false, "displayName": "DEPOT TCS QUIMPER — Départ/Arrivée"}], "maxOrder": 25, "kmTotal": "76.399", "depotOrders": [1, 25], "depotLat": 48.00223, "depotLon": -4.04949, "flagSize": 38}, {"id": "t_traction_matinale", "name": "Traction matinale — point déplacé", "color": "#ec4899", "points": [{"order": 1, "name": "POINT VERT PLOVAN", "displayName": "POINT VERT PLOVAN — Traction matinale", "lat": 47.95110903490524, "lon": -4.356575744159199, "heureArr": "", "tempsPoint": "", "heureDep": "", "distNextKm": "", "tempsNext": "", "kmTotal": "", "movedFrom1904": true, "markerColor": "#ec4899", "movedToLabel": "Traction matinale"}], "maxOrder": 1, "kmTotal": "", "depotOrders": [], "flagSize": 38, "noLine": true}] }
+  };
+
+  const DEPOT_LAT = 48.002229060510025;
+  const DEPOT_LON = -4.0496543853909355;
+
+  const map = L.map('map', { zoomControl:false }).setView([DEPOT_LAT, DEPOT_LON], 11);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap contributors' }).addTo(map);
+  L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+  // --- UI masquage ---
+  const leftPanel = document.getElementById('leftPanel');
+  const fabLeft = document.getElementById('fabLeft');
+  const fabRight = document.getElementById('fabRight');
+  const btnHideLeft = document.getElementById('btnHideLeft');
+  const btnShowLeft = document.getElementById('btnShowLeft');
+  const btnShowLayers = document.getElementById('btnShowLayers');
+  let layersHidden = false, leftHidden = false;
+  function setLeftHidden(v){ leftHidden=v; leftPanel.classList.toggle('hidden', v); fabLeft.classList.toggle('show', v);
+  requestAnimationFrame(positionToggleBar);
+  // Après l'animation (0.22s) : recalcul pour éviter un mauvais rect pendant la transition
+  clearTimeout(window._posTBTimer);
+  window._posTBTimer = setTimeout(positionToggleBar, 260);
+
+}
+  
+
+// Recalage quand le panneau gauche finit son animation
+(function(){
+  const lp = document.getElementById('leftPanel');
+  if(!lp || lp.__tbBound) return;
+  lp.__tbBound = true;
+  lp.addEventListener('transitionend', (e) => {
+    if(e.propertyName === 'transform' || e.propertyName === 'opacity'){
+      positionToggleBar();
+    }
+  });
+})();
+function setLayersHidden(v){ layersHidden=v; document.body.classList.toggle('layersHidden', v); fabRight.classList.toggle('show', v);
+  requestAnimationFrame(positionToggleBar);
+  // Après l'animation (0.22s) : recalcul pour éviter un mauvais rect pendant la transition
+  clearTimeout(window._posTBTimer);
+  window._posTBTimer = setTimeout(positionToggleBar, 260);
+
+}
+
+// --- Positionnement intelligent de la barre Actuelles/Modifiées ---
+// Place la barre au milieu de l'espace disponible entre :
+// - le panneau gauche (#leftPanel) s'il est visible
+// - le contrôle Layers Leaflet (.leaflet-control-layers) s'il est visible
+function positionToggleBar(){
+  const bar = document.querySelector('.toggleBar');
+  if(!bar) return;
+
+  const margin = 10; // marge de sécurité
+  const vw = window.innerWidth || document.documentElement.clientWidth;
+
+  // Borne gauche : à droite du panneau (si visible) sinon bord écran
+  let leftEdge = 14;
+  const lp = document.getElementById('leftPanel');
+  if(lp && !lp.classList.contains('hidden')){
+    const r = lp.getBoundingClientRect();
+    leftEdge = Math.max(leftEdge, r.right + margin);
+  }
+
+  // Borne droite : à gauche du contrôle layers (si visible) sinon bord écran
+  let rightEdge = vw - 14;
+  const layers = document.querySelector('.leaflet-control-layers');
+  if(layers && layers.offsetParent !== null && !document.body.classList.contains('layersHidden')){
+    const r = layers.getBoundingClientRect();
+    rightEdge = Math.min(rightEdge, r.left - margin);
+  }
+
+  // Si l'espace est trop petit, on retombe sur un centrage écran
+  let center = vw / 2;
+  if(rightEdge - leftEdge > 140){
+    center = (leftEdge + rightEdge) / 2;
+  }
+
+  bar.style.left = center + 'px';
+  bar.style.transform = 'translateX(-50%)';
+}
+
+  btnHideLeft.addEventListener('click', () => setLeftHidden(true));
+  btnShowLeft.addEventListener('click', () => setLeftHidden(false));
+  btnShowLayers.addEventListener('click', () => setLayersHidden(false));
+  document.addEventListener('keydown', (e) => {
+ const tag=document.activeElement.tagName; if(tag==='INPUT'||tag==='TEXTAREA') return;
+ if(document.activeElement.id==='pointSearchInput' && e.key==='Enter'){ const f=window._searchResults?.[0]; if(f){goToPoint(f); e.preventDefault(); return;} }
+    if (e.key === 'l' || e.key === 'L') setLeftHidden(!leftHidden);
+    if (e.key === 'r' || e.key === 'R') setLayersHidden(!layersHidden);
+    if (e.key === 'm' || e.key === 'M') { const go = !(leftHidden && layersHidden); setLeftHidden(go); setLayersHidden(go); }
+    if (e.key === 'Escape') { setLeftHidden(false); setLayersHidden(false); }
+  });
+
+  function divIconNumber(color, n){
+    return L.divIcon({ className:'num-icon', html: `<div style="background:${color};">${n}</div>` });
+  }
+  function divIconFlag(size){
+    const s = size || 38;
+    const svg = `
+      <div class="flag-icon" style="width:${s}px;height:${s}px">
+        <svg viewBox="0 0 64 64" aria-hidden="true" style="width:${s}px;height:${s}px">
+          <rect x="14" y="8" width="6" height="48" rx="3" fill="#111" />
+          <rect x="14" y="8" width="2" height="48" rx="1" fill="#fff" opacity="0.25" />
+          <path d="M20 12 L52 18 L52 34 L20 28 Z" fill="#fff" stroke="#111" stroke-width="2" />
+          <g opacity="0.95">
+            <rect x="22" y="14" width="6" height="6" fill="#111"/>
+            <rect x="34" y="14" width="6" height="6" fill="#111"/>
+            <rect x="46" y="16" width="4" height="4" fill="#111"/>
+            <rect x="28" y="20" width="6" height="6" fill="#111"/>
+            <rect x="40" y="20" width="6" height="6" fill="#111"/>
+            <rect x="22" y="26" width="6" height="6" fill="#111"/>
+            <rect x="34" y="26" width="6" height="6" fill="#111"/>
+            <rect x="46" y="28" width="4" height="4" fill="#111"/>
+          </g>
+          <circle cx="17" cy="56" r="6" fill="#111" stroke="#fff" stroke-width="2" />
+        </svg>
+      </div>`;
+    return L.divIcon({ className:'', html: svg, iconSize:[s,s], iconAnchor:[s/2,s], popupAnchor:[0, -s+10] });
+  }
+  function escHtml(s){
+    return String(s).replace(/&/g,'&').replace(/</g,'<').replace(/>/g,'>').replace(/"/g,'"').replace(/'/g,"'");
+  }
+
+  // --- Normalisation kilométrage ---
+  // Règle : p.kmTotal (source) = kilométrage à l'arrivée AU POINT SUIVANT.
+  // On calcule p.kmAtPoint = kilométrage au point courant.
+  function normalizeKmData(tours){
+    const clone = JSON.parse(JSON.stringify(tours || []));
+    clone.forEach(tour => {
+      const pts = (tour.points || []).slice().sort((a,b)=> (a.order||0) - (b.order||0));
+      // sauvegarde la valeur d'origine
+      pts.forEach(p => { p.kmToNextArr = (p.kmTotal ?? ''); });
+      let prevKm = '';
+      pts.forEach((p,i) => {
+        p.kmAtPoint = (i===0) ? '0' : ((prevKm!=='' && prevKm!=null) ? String(prevKm) : '');
+        const kmToNext = (p.kmToNextArr ?? p.kmTotal ?? '');
+        if (kmToNext!=='' && kmToNext!=null) prevKm = String(kmToNext);
+      });
+      tour.points = pts;
+      // km total tournée = dernière valeur connue d'arrivée (kmToNextArr)
+      const lastKnown = [...pts].reverse().find(p => (p.kmToNextArr ?? p.kmTotal ?? '') !== '');
+      if (lastKnown) tour.kmTotal = String(lastKnown.kmToNextArr ?? lastKnown.kmTotal);
+      tour.maxOrder = tour.maxOrder || (pts.length ? Math.max(...pts.map(p=>p.order||0)) : 0);
+    });
+    return clone;
+  }
+
+  // --- Globals (reset on dataset switch) ---
+  let toursData = [];
+  let state = {};
+  let overlays = {};
+  let layersCtl = null;
+  let depotSharedMarker = null;
+
+  // UI elements
+  const tourListEl = document.getElementById('tourList');
+
+let searchIndex = [];
+function rebuildSearchIndex(){
+ searchIndex=[];
+ (toursData||[]).forEach(t=>{
+  (t.points||[]).forEach(p=>{
+   searchIndex.push({name:(p.name||'').toUpperCase(),tourId:t.id,order:p.order,lat:p.lat,lon:p.lon});
+  });
+ });
+}
+function goToPoint(r){
+ const tour = toursData.find(t=>t.id===r.tourId);
+ if(!tour) return;
+ const st = state[r.tourId];
+ setActiveTour(r.tourId);
+ const minEl=document.getElementById(`min_${r.tourId}`);
+ const maxEl=document.getElementById(`max_${r.tourId}`);
+ if(minEl&&maxEl&&st){
+  if(r.order<st.start||r.order>st.end){
+   minEl.value=r.order; maxEl.value=r.order;
+   const evt=new Event('input',{bubbles:true});
+   minEl.dispatchEvent(evt); maxEl.dispatchEvent(evt);
+  }
+ }
+ map.flyTo([r.lat,r.lon],15,{duration:0.6});
+ requestAnimationFrame(()=>{
+  const m=st.markers.get(r.order);
+  if(m) m.openPopup();
+ });
+}
+function renderSearch(q){
+ q=q.toUpperCase();
+ const res=searchIndex.filter(x=>{
+  if(!x.name.includes(q)) return false;
+  const st=state[x.tourId];
+  return st && map.hasLayer(st.layer);
+ });
+ window._searchResults=res;
+ const el=document.getElementById('searchResults'); el.innerHTML='';
+ res.forEach(r=>{
+  const b=document.createElement('div');
+  b.textContent=r.name+' ('+r.tourId+' #'+r.order+')';
+  b.onclick=()=>goToPoint(r);
+  el.appendChild(b);
+ });
+}
+document.addEventListener('input',e=>{
+ if(e.target.id==='pointSearchInput') renderSearch(e.target.value);
+});
+
+  const tourControlsEl = document.getElementById('tourControls');
+  const activeTourBadge = document.getElementById('activeTourBadge');
+
+  let built = new Set();
+  let activeTourId = null;
+
+  // --- DEPOT popup compact ---
+  let depotSelectedTourId = null;
+
+  function getDepotTimes(tour){
+    const depO = (tour.depotOrders && tour.depotOrders.length) ? tour.depotOrders[0] : 1;
+    const arrO = (tour.depotOrders && tour.depotOrders.length) ? tour.depotOrders[tour.depotOrders.length-1] : tour.maxOrder;
+    const dep = tour.points.find(p => p.order === depO) || tour.points.find(p => (p.name||'').toUpperCase() === 'DEPOT TCS QUIMPER') || tour.points[0];
+    const arr = tour.points.find(p => p.order === arrO) || [...tour.points].reverse().find(p => (p.name||'').toUpperCase() === 'DEPOT TCS QUIMPER') || tour.points[tour.points.length-1];
+    return { dep, arr };
+  }
+
+  function depotCompactSummaryHtml(tour){
+    const { dep, arr } = getDepotTimes(tour);
+    const depTime = dep?.heureDep || '—';
+    const depArr = dep?.heureArr || '—';
+    const depStay = dep?.tempsPoint || '—';
+    const depToNextKm = dep?.distNextKm ? `${dep.distNextKm} km` : '—';
+    const depToNextTime = dep?.tempsNext || '—';
+    const depKmHere = (dep?.kmAtPoint !== undefined && String(dep.kmAtPoint).trim() !== '') ? `${dep.kmAtPoint} km` : '—';
+
+    const arrArr = arr?.heureArr || '—';
+    const arrDep = arr?.heureDep || '—';
+    const arrStay = arr?.tempsPoint || '—';
+    const tourKmTotal = tour.kmTotal ? `${tour.kmTotal} km` : '—';
+
+    return `
+      <div class="tourCtl" style="margin-top:10px; padding:10px">
+        <div class="hdr">
+          <div class="ttl">
+            <span class="sw" style="background:${tour.color}"></span>
+            <div>
+              <div class="nm">${escHtml(tour.name)}</div>
+              <div class="subnm">Résumé dépôt (départ / arrivée)</div>
+            </div>
+          </div>
+          <div class="pill">KM total : <b>${tourKmTotal}</b></div>
+        </div>
+
+        <div style="margin-top:10px; display:grid; gap:8px">
+          <div style="border:1px solid rgba(44,42,37,0.12); border-radius:12px; padding:10px; background:rgba(255,255,255,0.92)">
+            <div style="font-weight:900; margin-bottom:6px">Départ (DEPOT)</div>
+            <div style="font-size:11px; color:rgba(44,42,37,0.82)">
+              <div><b>Arr.</b> ${depArr} • <b>Sur place</b> ${depStay} • <b>Dép.</b> ${depTime}</div>
+              <div style="margin-top:4px"><b>Vers point suivant</b> : ${depToNextKm} • <b>Temps</b> : ${depToNextTime}</div>
+              <div style="margin-top:4px"><b>KM total au point</b> : ${depKmHere}</div>
+            </div>
+          </div>
+
+          <div style="border:1px solid rgba(44,42,37,0.12); border-radius:12px; padding:10px; background:rgba(255,255,255,0.92)">
+            <div style="font-weight:900; margin-bottom:6px">Arrivée (DEPOT)</div>
+            <div style="font-size:11px; color:rgba(44,42,37,0.82)">
+              <div><b>Arr.</b> ${arrArr} • <b>Sur place</b> ${arrStay} • <b>Dép.</b> ${arrDep}</div>
+              <div style="margin-top:4px"><b>KM total (fin)</b> : <b>${tourKmTotal}</b></div>
+            </div>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  function popupHtmlDepotCompact(){
+    if (!depotSelectedTourId && toursData.length) depotSelectedTourId = toursData[0].id;
+    const btns = toursData.map(t => {
+      const active = (t.id === depotSelectedTourId) ? 'active' : '';
+      return `
+        <button type="button" class="tourPick ${active}" style="margin:0" data-depot-tour-id="${t.id}">
+          <span class="swMini" style="background:${t.color}"></span>
+          <span>${escHtml(t.name)}</span>
+          <small>(${t.maxOrder} pts${t.kmTotal ? ' • ' + t.kmTotal + ' km' : ''})</small>
+        </button>`;
+    }).join('');
+
+    const selected = toursData.find(t => t.id === depotSelectedTourId) || toursData[0];
+
+    return `
+      <div style="font-size:12px; line-height:1.25; max-width: 420px;">
+        <div style="font-weight:950; font-size:13px">DEPOT TCS QUIMPER — Sélection tournée</div>
+        <div style="margin-top:6px; color:rgba(44,42,37,0.82)">Coordonnées : <code>${DEPOT_LAT.toFixed(6)}, ${DEPOT_LON.toFixed(6)}</code></div>
+        <div style="margin-top:10px; display:grid; gap:6px">${btns}</div>
+        <div id="depotCompactWrap" style="margin-top:10px; max-height: 340px; overflow:auto; padding-right:2px">
+          ${selected ? depotCompactSummaryHtml(selected) : ''}
+        </div>
+      </div>`;
+  }
+
+  function bindDepotPopupInteractions(){
+    const root = document.querySelector('.leaflet-popup-content');
+    if (!root) return;
+    try {
+      if (window.L && L.DomEvent) {
+        L.DomEvent.disableClickPropagation(root);
+        L.DomEvent.disableScrollPropagation(root);
+      }
+    } catch(e) {}
+
+    root.querySelectorAll('[data-depot-tour-id]').forEach(btn => {
+      btn.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        depotSelectedTourId = btn.getAttribute('data-depot-tour-id');
+        depotSharedMarker.setPopupContent(popupHtmlDepotCompact());
+        setTimeout(bindDepotPopupInteractions, 0);
+      });
+    });
+  }
+
+  // Popup point (normale) : Arrivée + Sur place + Départ + Distance/Temps vers suivant + KM au point
+  function popupHtmlPoint(p){
+    const moved = p.movedFrom1904 ? `<div style="margin-top:6px"><span class="badge">Point déplacé (depuis N°1904)</span></div>` : '';
+    const arr = p.heureArr || '—';
+    const stay = p.tempsPoint || '—';
+    const dep = p.heureDep || '—';
+    const distNext = p.distNextKm ? `${p.distNextKm} km` : '—';
+    const timeNext = p.tempsNext || '—';
+    const kmHere = (p.kmAtPoint !== undefined && p.kmAtPoint !== null && String(p.kmAtPoint).trim() !== '') ? `${p.kmAtPoint} km` : '—';
+
+    return `
+      <div style="font-size:12px; line-height:1.25">
+        <div style="font-weight:900">${p.order}. ${escHtml(p.displayName || p.name)}</div>
+        <div style="margin-top:6px; color:rgba(44,42,37,0.8)">
+          <div><b>Arr.</b> ${arr} <b>Sur place</b> ${stay} <b>Dép.</b> ${dep}</div>
+          <div style="margin-top:4px"><b>Vers point suivant</b> ${distNext} <b>Temps</b> ${timeNext}</div>
+          <div style="margin-top:4px"><b>KM total au point</b> ${kmHere}</div>
+        </div>
+        ${moved}
+      </div>`;
+  }
+
+  function layerLabelHtml(tour){
+    return `
+      <div class="lyWrap">
+        <span class="lySw" style="background:${tour.color}"></span>
+        <div class="lyTxt">
+          <div class="lyNm">${escHtml(tour.name)}</div>
+          <div class="lySm">
+            <span class="stops" data-tour-id="${tour.id}">${tour.maxOrder}</span> points •
+            <span class="km" data-tour-id="${tour.id}">${tour.kmTotal || ''}</span> km
+          </div>
+        </div>
+      </div>`;
+  }
+
+  function updateListHighlight(tour){
+    const st = state[tour.id];
+    st.ui.listItems.forEach((btn, order) => {
+      const inR = order >= st.start && order <= st.end;
+      btn.classList.toggle('inRange', inR);
+      btn.classList.toggle('outRange', !inR);
+    });
+    if (st.ui.badge) st.ui.badge.textContent = `${st.start} → ${st.end}`;
+  }
+
+  function renderTour(tour){
+    const st = state[tour.id];
+    st.layer.clearLayers();
+    st.markers.clear();
+    const inRange = (tour.points || []).filter(p => p.order >= st.start && p.order <= st.end);
+    const line = inRange.map(p => [p.lat, p.lon]);
+    if (!tour.noLine && line.length >= 2) L.polyline(line, { color: tour.color, weight: 4, opacity: 0.85 }).addTo(st.layer);
+
+    inRange.forEach(p => {
+      if (p.name === 'DEPOT TCS QUIMPER') return;
+      const color = p.markerColor || tour.color;
+      const m = L.marker([p.lat, p.lon], { icon: divIconNumber(color, p.order) })
+        .bindPopup(popupHtmlPoint(p))
+        .addTo(st.layer);
+      st.markers.set(p.order, m);
+    });
+
+    const stopsEl = document.querySelector(`.stops[data-tour-id="${tour.id}"]`);
+    if (stopsEl) stopsEl.textContent = String(inRange.length);
+    updateListHighlight(tour);
+  }
+
+  function setActiveTour(tourId){
+    activeTourId = tourId;
+    const t = toursData.find(x => x.id === tourId);
+    activeTourBadge.textContent = t ? t.name.replace('Tournée ', 'N°') : 'Aucune';
+    document.querySelectorAll('.tourPick').forEach(btn => btn.classList.toggle('active', btn.getAttribute('data-tour-id') === tourId));
+    document.querySelectorAll('#tourControls .tourCtl').forEach(card => card.classList.toggle('active', card.getAttribute('data-tour-id') === tourId));
+  }
+
+  function buildTourControl(tour){
+    if (built.has(tour.id)) return;
+    built.add(tour.id);
+
+    const st = state[tour.id];
+    const card = document.createElement('div');
+    card.className = 'tourCtl';
+    card.setAttribute('data-tour-id', tour.id);
+    card.innerHTML = `
+      <div class="hdr">
+        <div class="ttl">
+          <span class="sw" style="background:${tour.color}"></span>
+          <div>
+            <div class="nm">${escHtml(tour.name)}</div>
+            <div class="subnm">Filtre d'affichage & accès rapide</div>
+          </div>
+        </div>
+        <div class="pill">Plage : <span id="rng_${tour.id}">1 → ${tour.maxOrder}</span></div>
+      </div>
+
+      <div class="row">
+        <label>Début</label>
+        <input id="min_${tour.id}" type="range" min="1" max="${tour.maxOrder}" value="1" step="1"/>
+        <div class="rangeVal" id="minv_${tour.id}">1</div>
+      </div>
+      <div class="row">
+        <label>Fin</label>
+        <input id="max_${tour.id}" type="range" min="1" max="${tour.maxOrder}" value="${tour.maxOrder}" step="1"/>
+        <div class="rangeVal" id="maxv_${tour.id}">${tour.maxOrder}</div>
+      </div>
+
+      <div class="btnRow"><div class="btn" id="reset_${tour.id}">Réinitialiser</div></div>
+
+      <details class="ptDetails" open>
+        <summary>
+          <span>Liste des points (${tour.maxOrder})</span>
+          <span class="badge" id="badge_${tour.id}">1 → ${tour.maxOrder}</span>
+        </summary>
+        <div class="pointsList" id="list_${tour.id}"></div>
+      </details>
+    `;
+
+    tourControlsEl.appendChild(card);
+
+    const minEl = document.getElementById(`min_${tour.id}`);
+    const maxEl = document.getElementById(`max_${tour.id}`);
+    const minv = document.getElementById(`minv_${tour.id}`);
+    const maxv = document.getElementById(`maxv_${tour.id}`);
+    const rng  = document.getElementById(`rng_${tour.id}`);
+    const reset = document.getElementById(`reset_${tour.id}`);
+    const list = document.getElementById(`list_${tour.id}`);
+    const badge = document.getElementById(`badge_${tour.id}`);
+    st.ui.badge = badge;
+
+    function syncAndRender(){
+      let a = parseInt(minEl.value, 10);
+      let b = parseInt(maxEl.value, 10);
+      if (a > b) { if (document.activeElement === minEl) b = a; else a = b; }
+      minEl.value = String(a); maxEl.value = String(b);
+      minv.textContent = String(a); maxv.textContent = String(b);
+      rng.textContent = `${a} → ${b}`;
+      st.start = a; st.end = b;
+      renderTour(tour);
+    }
+
+    function zoomToOrder(p){
+      const targetZoom = Math.max(map.getZoom(), 15);
+      if (((p.name||'').trim().toUpperCase()) === 'DEPOT TCS QUIMPER') {
+        map.flyTo([DEPOT_LAT, DEPOT_LON], targetZoom, { duration: 0.6 });
+        requestAnimationFrame(() => depotSharedMarker.openPopup());
+        return;
+      }
+      map.flyTo([p.lat, p.lon], targetZoom, { duration: 0.6 });
+      requestAnimationFrame(() => { const m = st.markers.get(p.order); if (m) m.openPopup(); });
+    }
+
+    (tour.points||[]).forEach(p => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'ptItem';
+      btn.setAttribute('data-order', String(p.order));
+      const dist = p.distNextKm ? p.distNextKm : '—';
+      const movedDot = (p.markerColor || p.movedFrom1904) ? `<span style="display:inline-block;width:8px;height:8px;border-radius:999px;background:${p.markerColor || '#16a34a'};margin-left:6px"></span>` : '';
+      btn.innerHTML = `
+        <div class="ptOrd">#${p.order}</div>
+        <div class="ptNameWrap">
+          <div class="ptName">${escHtml(p.displayName || p.name)} ${movedDot}</div>
+          <div class="ptCoords">Arr ${p.heureArr || '—'} • Dép ${p.heureDep || '—'} • → ${dist} km</div>
+        </div>
+      `;
+      btn.addEventListener('click', () => {
+        if (p.order < st.start || p.order > st.end) { minEl.value = String(p.order); maxEl.value = String(p.order); syncAndRender(); }
+        zoomToOrder(p);
+      });
+      list.appendChild(btn);
+      st.ui.listItems.set(p.order, btn);
+    });
+
+    minEl.addEventListener('input', syncAndRender);
+    maxEl.addEventListener('input', syncAndRender);
+    reset.addEventListener('click', () => { minEl.value='1'; maxEl.value=String(tour.maxOrder); syncAndRender(); });
+    updateListHighlight(tour);
+  }
+
+  function buildMenu(){
+    tourListEl.innerHTML = '';
+    toursData.forEach(tour => {
+      const li = document.createElement('li');
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'tourPick';
+      btn.setAttribute('data-tour-id', tour.id);
+      btn.innerHTML = `<span class="swMini" style="background:${tour.color}"></span> <span>${escHtml(tour.name)}</span> <small>(${tour.maxOrder} pts${tour.kmTotal ? ' • ' + tour.kmTotal + ' km' : ''})</small>`;
+      btn.addEventListener('click', () => {
+        if (activeTourId === tour.id) {
+          activeTourId = null;
+          activeTourBadge.textContent = 'Aucune';
+          document.querySelectorAll('.tourPick').forEach(b => b.classList.remove('active'));
+          document.querySelectorAll('#tourControls .tourCtl').forEach(c => c.classList.remove('active'));
+          return;
+        }
+        buildTourControl(tour);
+        setActiveTour(tour.id);
+        const card = document.querySelector(`#tourControls .tourCtl[data-tour-id="${tour.id}"]`);
+        if (card) card.scrollIntoView({ behavior:'smooth', block:'start' });
+      });
+      li.appendChild(btn);
+      tourListEl.appendChild(li);
+    });
+  }
+
+  function destroyLayers(){
+    Object.values(state).forEach(st => { try { st.layer.remove(); } catch(e) {} });
+    state = {};
+    overlays = {};
+    if (layersCtl) { try { map.removeControl(layersCtl); } catch(e) {} layersCtl = null; }
+  }
+
+  function initDataset(key){
+    try { localStorage.setItem('tcs_dataset', key); } catch(e) {}
+
+    built = new Set();
+    activeTourId = null;
+    activeTourBadge.textContent = 'Aucune';
+    tourControlsEl.innerHTML = '';
+
+    toursData = normalizeKmData(DATASETS[key]?.tours || []);
+rebuildSearchIndex();
+
+    destroyLayers();
+
+    toursData.forEach(tour => {
+      const layer = L.layerGroup().addTo(map);
+      state[tour.id] = { layer, start: 1, end: tour.maxOrder, markers: new Map(), ui: { listItems: new Map(), badge: null } };
+      overlays[layerLabelHtml(tour)] = layer;
+    });
+
+    layersCtl = L.control.layers(null, overlays, { collapsed:false, position:'topright' }).addTo(map);
+    const layersContainer = layersCtl.getContainer();
+
+    const topBar = document.createElement('div');
+    topBar.style.display='flex';
+    topBar.style.justifyContent='flex-end';
+    topBar.style.marginBottom='8px';
+    const hideLayersBtn = document.createElement('div');
+    hideLayersBtn.className='uiBtn';
+    hideLayersBtn.textContent='Masquer';
+    hideLayersBtn.addEventListener('click', () => setLayersHidden(true));
+    topBar.appendChild(hideLayersBtn);
+    layersContainer.prepend(topBar);
+
+    if (!depotSharedMarker) {
+      depotSharedMarker = L.marker([DEPOT_LAT, DEPOT_LON], { icon: divIconFlag(38) })
+        .bindPopup('<div style="font-size:12px">Ouverture…</div>', { maxWidth: 460, autoPan: true, closeOnClick: false, autoClose: false })
+        .addTo(map);
+      depotSharedMarker.on('popupopen', () => {
+        depotSharedMarker.setPopupContent(popupHtmlDepotCompact());
+        setTimeout(bindDepotPopupInteractions, 0);
+      });
+    }
+
+    depotSelectedTourId = (toursData[0] && toursData[0].id) || null;
+
+    buildMenu();
+    toursData.forEach(renderTour);
+
+    const all = [];
+    Object.values(state).forEach(st => { st.layer.eachLayer(x => { if (x.getLatLng) all.push(x.getLatLng()); }); });
+    all.push(L.latLng(DEPOT_LAT, DEPOT_LON));
+    if (all.length) map.fitBounds(L.latLngBounds(all).pad(0.12));
+
+    document.getElementById('datasetBadge').textContent = DATASETS[key]?.name || '';
+    document.getElementById('btnDS_current').classList.toggle('active', key==='current');
+    document.getElementById('btnDS_modified').classList.toggle('active', key==='modified');
+    requestAnimationFrame(positionToggleBar);
+  }
+
+  const btnCur = document.getElementById('btnDS_current');
+  const btnMod = document.getElementById('btnDS_modified');
+  btnCur.addEventListener('click', () => initDataset('current'));
+  btnMod.addEventListener('click', () => initDataset('modified'));
+
+  let saved = 'current';
+  try { saved = localStorage.getItem('tcs_dataset') || 'current'; } catch(e) {}
+  if (!DATASETS[saved]) saved = 'current';
+  initDataset(saved);
+
+  // Repositionne la barre au chargement + lors des redimensionnements
+  requestAnimationFrame(positionToggleBar);
+  window.addEventListener('resize', positionToggleBar);
+</script>
+
+</body>
+</html>
